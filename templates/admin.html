@@ -1,0 +1,2827 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description"
+        content="SilentSignal Admin Dashboard – Real-time emergency alert monitoring and management." />
+    <title>SilentSignal – Admin Dashboard</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+        rel="stylesheet" />
+    <!-- Socket.IO client for real-time updates -->
+    <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+    <!-- Leaflet.js (free maps, no API key needed) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        :root {
+            --bg: #070b14;
+            --surface: #0e1420;
+            --surface-2: #13192a;
+            --border: rgba(255, 255, 255, 0.07);
+            --red: #ff2d55;
+            --red-glow: rgba(255, 45, 85, 0.25);
+            --green: #34c759;
+            --yellow: #ffd60a;
+            --blue: #0a84ff;
+            --text: #f0f2f5;
+            --muted: rgba(240, 242, 245, 0.45);
+            --font: 'Inter', sans-serif;
+        }
+
+        html,
+        body {
+            height: 100%;
+            overflow: hidden;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font);
+            background: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* ─── SIDEBAR ─────────────────────────────────── */
+        .layout {
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: 240px;
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            padding: 24px 0;
+            flex-shrink: 0;
+        }
+
+        .sidebar-logo {
+            padding: 0 24px 28px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .sidebar-logo .logo-name {
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+        }
+
+        .sidebar-logo .logo-name span {
+            color: var(--red);
+        }
+
+        .sidebar-logo .logo-sub {
+            font-size: 11px;
+            color: var(--muted);
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            margin-top: 2px;
+        }
+
+        .sidebar-nav {
+            padding: 20px 12px;
+            flex: 1;
+        }
+
+        .nav-label {
+            font-size: 10px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: var(--muted);
+            padding: 0 12px;
+            margin-bottom: 8px;
+        }
+
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            color: var(--muted);
+            transition: all 0.2s;
+            border: none;
+            background: none;
+            width: 100%;
+            text-align: left;
+            font-family: var(--font);
+            margin-bottom: 2px;
+        }
+
+        .nav-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text);
+        }
+
+        .nav-item.active {
+            background: rgba(255, 45, 85, 0.12);
+            color: var(--red);
+        }
+
+        .nav-icon {
+            font-size: 16px;
+        }
+
+        .sidebar-footer {
+            padding: 16px 24px;
+            border-top: 1px solid var(--border);
+        }
+
+        .ws-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .ws-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--green);
+            flex-shrink: 0;
+            animation: blink 2s infinite;
+        }
+
+        @keyframes blink {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+        /* ─── MAIN CONTENT ────────────────────────────── */
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Top bar */
+        .topbar {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 0 28px;
+            height: 64px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+
+        .topbar h1 {
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .topbar h1 span {
+            color: var(--muted);
+            font-weight: 400;
+            font-size: 14px;
+            margin-left: 8px;
+        }
+
+        .topbar-actions {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .badge-live {
+            background: rgba(255, 45, 85, 0.15);
+            border: 1px solid rgba(255, 45, 85, 0.3);
+            color: var(--red);
+            border-radius: 20px;
+            padding: 4px 12px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .badge-live::before {
+            content: '';
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--red);
+            animation: blink 1s infinite;
+        }
+
+        .btn-refresh {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 16px;
+            font-size: 13px;
+            font-family: var(--font);
+            color: var(--text);
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .btn-refresh:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        /* Page content area */
+        .content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        /* ─── STATS CARDS ─────────────────────────────── */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+        }
+
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--color, var(--blue)), transparent);
+        }
+
+        .stat-card .stat-icon {
+            font-size: 24px;
+            margin-bottom: 12px;
+        }
+
+        .stat-card .stat-value {
+            font-size: 32px;
+            font-weight: 800;
+            color: var(--color, var(--text));
+            line-height: 1;
+        }
+
+        .stat-card .stat-label {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+
+        /* ─── MAIN GRID ───────────────────────────────── */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 20px;
+            flex: 1;
+            min-height: 0;
+        }
+
+        /* Alerts table panel */
+        .panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .panel-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .panel-title {
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .panel-count {
+            background: rgba(255, 255, 255, 0.07);
+            border-radius: 20px;
+            padding: 2px 10px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .filter-tabs {
+            display: flex;
+            gap: 4px;
+            padding: 12px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .filter-tab {
+            padding: 5px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            font-family: var(--font);
+            background: transparent;
+            color: var(--muted);
+            transition: all 0.2s;
+        }
+
+        .filter-tab.active {
+            background: rgba(255, 45, 85, 0.15);
+            color: var(--red);
+        }
+
+        .filter-tab:hover:not(.active) {
+            color: var(--text);
+        }
+
+        /* Table */
+        .alerts-scroll {
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .alerts-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .alerts-table th {
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--muted);
+            padding: 10px 20px;
+            border-bottom: 1px solid var(--border);
+            background: var(--surface);
+            position: sticky;
+            top: 0;
+        }
+
+        .alerts-table td {
+            padding: 14px 20px;
+            font-size: 13px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            vertical-align: middle;
+        }
+
+        .alert-row {
+            transition: background 0.15s;
+            cursor: pointer;
+        }
+
+        .alert-row:hover {
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .alert-row.new-alert {
+            animation: highlight-row 2s ease;
+        }
+
+        @keyframes highlight-row {
+
+            0%,
+            15% {
+                background: rgba(255, 45, 85, 0.15);
+            }
+
+            100% {
+                background: transparent;
+            }
+        }
+
+        /* Status pill */
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            border-radius: 20px;
+            padding: 3px 10px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .status-pill::before {
+            content: '';
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+        }
+
+        .status-pill.active {
+            background: rgba(255, 45, 85, 0.15);
+            color: var(--red);
+        }
+
+        .status-pill.active::before {
+            background: var(--red);
+        }
+
+        .status-pill.resolved {
+            background: rgba(52, 199, 89, 0.12);
+            color: var(--green);
+        }
+
+        .status-pill.resolved::before {
+            background: var(--green);
+        }
+
+        .action-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 5px 10px;
+            font-size: 11px;
+            font-family: var(--font);
+            color: var(--text);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .action-btn:hover {
+            background: rgba(52, 199, 89, 0.12);
+            border-color: var(--green);
+            color: var(--green);
+        }
+
+        .action-btn.map-btn {
+            color: var(--blue);
+        }
+
+        .action-btn.map-btn:hover {
+            background: rgba(10, 132, 255, 0.12);
+            border-color: var(--blue);
+        }
+
+        .user-cell {
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        .phone-cell {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .coord-cell {
+            font-family: monospace;
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        .time-cell {
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        /* Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--muted);
+        }
+
+        .empty-state .empty-icon {
+            font-size: 48px;
+            margin-bottom: 12px;
+        }
+
+        .empty-state p {
+            font-size: 14px;
+        }
+
+        /* ─── ALERT DETAIL PANEL ──────────────────────── */
+        .detail-panel {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .detail-empty {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            color: var(--muted);
+        }
+
+        .detail-empty .de-icon {
+            font-size: 40px;
+        }
+
+        .detail-empty p {
+            font-size: 13px;
+            text-align: center;
+        }
+
+        .detail-content {
+            display: none;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .detail-content.visible {
+            display: flex;
+        }
+
+        .detail-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .detail-header .alert-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 45, 85, 0.12);
+            color: var(--red);
+            border-radius: 20px;
+            padding: 4px 12px;
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 12px;
+        }
+
+        .detail-name {
+            font-size: 20px;
+            font-weight: 800;
+        }
+
+        .detail-sub {
+            font-size: 13px;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+
+        .detail-body {
+            padding: 20px;
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            font-size: 13px;
+        }
+
+        .info-row:last-child {
+            border-bottom: none;
+        }
+
+        .info-label {
+            color: var(--muted);
+        }
+
+        .info-value {
+            font-weight: 600;
+            text-align: right;
+            max-width: 180px;
+            word-break: break-all;
+        }
+
+        /* Embedded map */
+        .mini-map {
+            height: 200px;
+            border-radius: 12px;
+            overflow: hidden;
+            margin: 16px 0;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            position: relative;
+        }
+
+        /* Google Map fills the container */
+        #alert-google-map {
+            width: 100%;
+            height: 100%;
+        }
+
+        .map-placeholder {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .open-maps-btn {
+            margin-top: 6px;
+            background: rgba(10, 132, 255, 0.15);
+            border: 1px solid rgba(10, 132, 255, 0.4);
+            border-radius: 8px;
+            padding: 7px 16px;
+            font-size: 12px;
+            font-weight: 600;
+            font-family: var(--font);
+            color: var(--blue);
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .open-maps-btn:hover {
+            background: rgba(10, 132, 255, 0.25);
+        }
+
+        /* Resolve button */
+        .btn-resolve {
+            margin: 0 20px 20px;
+            background: linear-gradient(135deg, var(--green), #28a745);
+            border: none;
+            border-radius: 12px;
+            padding: 14px;
+            font-size: 14px;
+            font-weight: 700;
+            font-family: var(--font);
+            color: #fff;
+            cursor: pointer;
+            box-shadow: 0 4px 16px rgba(52, 199, 89, 0.25);
+            transition: transform 0.15s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn-resolve:active {
+            transform: scale(0.98);
+        }
+
+        .btn-resolve:disabled {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--muted);
+            cursor: default;
+            box-shadow: none;
+        }
+
+        /* ─── LIVE TRACKING BADGE ─────────────────── */
+        .live-tracking-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(255, 45, 85, 0.12);
+            border: 1px solid rgba(255, 45, 85, 0.35);
+            border-radius: 20px;
+            padding: 4px 12px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: var(--red);
+            margin-top: 8px;
+        }
+
+        .live-tracking-badge::before {
+            content: '';
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--red);
+            animation: blink 0.8s infinite;
+        }
+
+        /* Trail accuracy circle on map */
+        .coord-updated {
+            color: var(--green) !important;
+            font-weight: 700;
+        }
+
+        /* ─── TOAST NOTIFICATIONS ─────────────────────── */
+        #toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .toast {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--color, var(--blue));
+            border-radius: 12px;
+            padding: 14px 18px;
+            min-width: 280px;
+            max-width: 360px;
+            animation: slide-in 0.3s ease;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+
+        @keyframes slide-in {
+            from {
+                transform: translateX(120%);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .toast-title {
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 3px;
+        }
+
+        .toast-body {
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        /* ─── SEARCH BAR ───────────────────────────────── */
+        .search-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 16px;
+            border-bottom: 1px solid var(--border);
+            background: var(--surface-2);
+        }
+
+        .search-icon {
+            font-size: 13px;
+        }
+
+        .search-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            font-family: var(--font);
+            font-size: 13px;
+            color: var(--text);
+        }
+
+        .search-input::placeholder {
+            color: var(--muted);
+        }
+
+        .search-clear {
+            background: none;
+            border: none;
+            color: var(--muted);
+            cursor: pointer;
+            font-size: 13px;
+            padding: 0 2px;
+        }
+
+        .search-clear:hover {
+            color: var(--text);
+        }
+
+        /* ─── DATE FILTER ROW ─────────────────────────── */
+        .date-filter-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 16px;
+            border-bottom: 1px solid var(--border);
+            background: var(--surface);
+            flex-wrap: wrap;
+        }
+
+        .date-filter-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            white-space: nowrap;
+            margin-right: 4px;
+        }
+
+        .date-btn {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            border: 1px solid var(--border);
+            background: transparent;
+            color: var(--muted);
+            font-family: var(--font);
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .date-btn:hover:not(.active) {
+            color: var(--text);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .date-btn.active {
+            background: rgba(10, 132, 255, 0.15);
+            border-color: rgba(10, 132, 255, 0.4);
+            color: var(--blue);
+        }
+
+        .date-separator {
+            width: 1px;
+            height: 18px;
+            background: var(--border);
+            margin: 0 2px;
+        }
+
+        .date-input-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .date-input {
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 4px 8px;
+            font-size: 12px;
+            font-family: var(--font);
+            color: var(--text);
+            outline: none;
+            cursor: pointer;
+            transition: border-color 0.2s;
+        }
+
+        .date-input:focus {
+            border-color: rgba(10, 132, 255, 0.5);
+        }
+
+        /* Style the native date picker – webkit */
+        .date-input::-webkit-calendar-picker-indicator {
+            filter: invert(0.6);
+            cursor: pointer;
+        }
+
+        .date-filter-clear {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--red);
+            cursor: pointer;
+            background: none;
+            border: none;
+            font-family: var(--font);
+            padding: 0;
+            opacity: 0.8;
+            transition: opacity 0.2s;
+        }
+
+        .date-filter-clear:hover {
+            opacity: 1;
+        }
+
+        .date-filter-active-badge {
+            background: rgba(10, 132, 255, 0.12);
+            border: 1px solid rgba(10, 132, 255, 0.3);
+            border-radius: 20px;
+            padding: 3px 10px;
+            font-size: 11px;
+            color: var(--blue);
+            font-weight: 600;
+        }
+
+        /* ─── EXPORT BUTTON ───────────────────────────── */
+        .btn-export {
+            background: rgba(52, 199, 89, 0.10);
+            border: 1px solid rgba(52, 199, 89, 0.3);
+            border-radius: 8px;
+            padding: 5px 12px;
+            font-size: 11px;
+            font-weight: 600;
+            font-family: var(--font);
+            color: var(--green);
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .btn-export:hover {
+            background: rgba(52, 199, 89, 0.2);
+            border-color: var(--green);
+        }
+
+        /* ─── RESPONSE TIMER ──────────────────────────── */
+        .time-ago {
+            font-size: 11px;
+            color: var(--muted);
+            margin-top: 3px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .time-ago::before {
+            content: '⏱';
+            font-size: 10px;
+        }
+
+        .time-ago.urgent {
+            color: var(--red);
+            font-weight: 700;
+        }
+
+        .time-ago.urgent::before {
+            content: '🔴';
+        }
+
+        .time-ago.warning {
+            color: var(--yellow);
+            font-weight: 600;
+        }
+
+        .time-ago.warning::before {
+            content: '🟡';
+        }
+
+        /* ─── DETAIL PANEL ELAPSED TIMER ─────────────── */
+        .elapsed-timer-wrap {
+            margin-top: 12px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 12px 14px;
+        }
+
+        .elapsed-timer-row {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+        }
+
+        .elapsed-label {
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--muted);
+        }
+
+        .elapsed-value {
+            font-size: 18px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            color: var(--text);
+            line-height: 1;
+        }
+
+        .elapsed-value.elapsed-ok {
+            color: var(--green);
+        }
+
+        .elapsed-value.elapsed-warn {
+            color: var(--yellow);
+        }
+
+        .elapsed-value.elapsed-urgent {
+            color: var(--red);
+        }
+
+        .elapsed-bar-bg {
+            margin-top: 8px;
+            height: 4px;
+            border-radius: 2px;
+            background: rgba(255, 255, 255, 0.06);
+            overflow: hidden;
+        }
+
+        .elapsed-bar-fill {
+            height: 100%;
+            border-radius: 2px;
+            transition: width 1s linear, background 1s;
+        }
+
+        .elapsed-since {
+            font-size: 11px;
+            color: var(--muted);
+            margin-top: 5px;
+        }
+
+        /* ─── STATISTICS VIEW ─────────────────────────── */
+        #stats-view {
+            display: none;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        #stats-view.visible {
+            display: flex;
+        }
+
+        .stats-section-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 14px;
+        }
+
+        .charts-row {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+        }
+
+        .chart-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 22px;
+        }
+
+        .chart-card h3 {
+            font-size: 14px;
+            font-weight: 700;
+            margin-bottom: 18px;
+            color: var(--text);
+        }
+
+        .bar-chart-wrap {
+            position: relative;
+            height: 160px;
+            display: flex;
+            align-items: flex-end;
+            gap: 8px;
+        }
+
+        .bar-col {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            height: 100%;
+            justify-content: flex-end;
+        }
+
+        .bar-fill {
+            width: 100%;
+            border-radius: 6px 6px 0 0;
+            background: linear-gradient(180deg, var(--red), rgba(255, 45, 85, 0.4));
+            min-height: 4px;
+            transition: height 0.5s cubic-bezier(.4, 0, .2, 1);
+            position: relative;
+        }
+
+        .bar-fill:hover::after {
+            content: attr(data-count);
+            position: absolute;
+            top: -26px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 2px 8px;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text);
+            white-space: nowrap;
+        }
+
+        .bar-label {
+            font-size: 10px;
+            color: var(--muted);
+            text-align: center;
+        }
+
+        .donut-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .donut-wrap canvas {
+            display: block;
+        }
+
+        .donut-legend {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            width: 100%;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+        }
+
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+            flex-shrink: 0;
+        }
+
+        .legend-left {
+            display: flex;
+            align-items: center;
+        }
+
+        .legend-val {
+            font-weight: 700;
+            color: var(--text);
+        }
+
+        /* Top users table */
+        .top-users-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            overflow: hidden;
+        }
+
+        .top-users-card h3 {
+            font-size: 14px;
+            font-weight: 700;
+            padding: 18px 20px 14px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .top-users-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .top-users-table th {
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--muted);
+            padding: 10px 20px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .top-users-table td {
+            padding: 12px 20px;
+            font-size: 13px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        }
+
+        .top-users-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .rank-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            font-size: 11px;
+            font-weight: 800;
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--muted);
+        }
+
+        .rank-badge.gold {
+            background: rgba(255, 214, 0, 0.18);
+            color: #ffd600;
+        }
+
+        .rank-badge.silver {
+            background: rgba(200, 200, 200, 0.18);
+            color: #c8c8c8;
+        }
+
+        .rank-badge.bronze {
+            background: rgba(205, 127, 50, 0.18);
+            color: #cd7f32;
+        }
+
+        .alert-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .alert-bar-fill {
+            height: 6px;
+            border-radius: 3px;
+            background: linear-gradient(90deg, var(--red), rgba(255, 45, 85, 0.3));
+            min-width: 4px;
+        }
+
+        .metric-cards-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+        }
+
+        .metric-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 18px 20px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .metric-icon {
+            font-size: 26px;
+            flex-shrink: 0;
+        }
+
+        .metric-value {
+            font-size: 22px;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .metric-label {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+
+        /* ─── RESPONSIVE ──────────────────────────────── */
+        @media (max-width: 1100px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .detail-panel {
+                min-height: 400px;
+            }
+
+            .charts-row {
+                grid-template-columns: 1fr;
+            }
+
+            .metric-cards-row {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .sidebar {
+                display: none;
+            }
+
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .topbar {
+                padding: 0 16px;
+            }
+
+            .content {
+                padding: 16px;
+            }
+
+            .metric-cards-row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="toast-container"></div>
+
+    <div class="layout">
+        <!-- ─── SIDEBAR ──────────────────────────────────── -->
+        <aside class="sidebar">
+            <div class="sidebar-logo">
+                <div class="logo-name">Silent<span>Signal</span></div>
+                <div class="logo-sub">Admin Dashboard</div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <div class="nav-label">Monitor</div>
+                <button class="nav-item active" id="nav-alerts" onclick="showAlertsView()">
+                    <span class="nav-icon">🚨</span> Live Alerts
+                </button>
+                <button class="nav-item" id="nav-stats" onclick="showStatsView()">
+                    <span class="nav-icon">📊</span> Statistics
+                </button>
+                <button class="nav-item" id="nav-map" onclick="showMapView()">
+                    <span class="nav-icon">🗺️</span> All Alerts Map
+                </button>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="ws-status">
+                    <div class="ws-dot" id="ws-dot"></div>
+                    <span id="ws-status-text">Connecting...</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ─── MAIN ─────────────────────────────────────── -->
+        <div class="main">
+            <!-- Topbar -->
+            <div class="topbar">
+                <h1>Emergency Alerts <span>Real-time Monitor</span></h1>
+                <div class="topbar-actions">
+                    <div class="badge-live">LIVE</div>
+                    <button class="btn-refresh" onclick="loadAlerts()">↺ Refresh</button>
+                </div>
+            </div>
+
+            <!-- Content -->
+            <div class="content">
+
+                <!-- ── ALERTS VIEW (default) ── -->
+                <div id="alerts-view">
+                    <!-- Stats row -->
+                    <div class="stats-grid">
+                        <div class="stat-card" style="--color:var(--red)">
+                            <div class="stat-icon">🚨</div>
+                            <div class="stat-value" id="stat-active">–</div>
+                            <div class="stat-label">Active Alerts</div>
+                        </div>
+                        <div class="stat-card" style="--color:var(--green)">
+                            <div class="stat-icon">✅</div>
+                            <div class="stat-value" id="stat-resolved">–</div>
+                            <div class="stat-label">Resolved</div>
+                        </div>
+                        <div class="stat-card" style="--color:var(--yellow)">
+                            <div class="stat-icon">📅</div>
+                            <div class="stat-value" id="stat-today">–</div>
+                            <div class="stat-label">Today's Alerts</div>
+                        </div>
+                        <div class="stat-card" style="--color:var(--blue)">
+                            <div class="stat-icon">📋</div>
+                            <div class="stat-value" id="stat-total">–</div>
+                            <div class="stat-label">Total Alerts</div>
+                        </div>
+                    </div>
+
+                    <!-- Main grid: Table + Detail -->
+                    <div class="main-grid" id="main-grid" style="grid-template-columns: 1fr">
+                        <!-- Alerts Table Panel -->
+                        <div class="panel">
+                            <div class="panel-header">
+                                <span class="panel-title">SOS Alerts</span>
+                                <div style="display:flex;align-items:center;gap:8px">
+                                    <span class="panel-count" id="alert-count">Loading...</span>
+                                    <button class="btn-export" id="btn-export" onclick="exportCSV()"
+                                        title="Export as CSV">⬇ Export CSV</button>
+                                </div>
+                            </div>
+                            <!-- Search bar -->
+                            <div class="search-wrap">
+                                <span class="search-icon">🔍</span>
+                                <input type="text" id="search-input" class="search-input"
+                                    placeholder="Search by name or phone…" oninput="onSearchInput(this.value)" />
+                                <button class="search-clear" id="search-clear" onclick="clearSearch()"
+                                    style="display:none">✕</button>
+                            </div>
+                            <!-- Date filter bar -->
+                            <div class="date-filter-wrap" id="date-filter-wrap">
+                                <span class="date-filter-label">📅 Date:</span>
+                                <button class="date-btn" id="date-btn-today"
+                                    onclick="setDateFilter('today')">Today</button>
+                                <button class="date-btn" id="date-btn-yesterday"
+                                    onclick="setDateFilter('yesterday')">Yesterday</button>
+                                <button class="date-btn" id="date-btn-week" onclick="setDateFilter('week')">Last 7
+                                    Days</button>
+                                <div class="date-separator"></div>
+                                <div class="date-input-wrap">
+                                    <input type="date" id="date-from" class="date-input" title="From date"
+                                        onchange="setDateFilter('custom')" />
+                                    <span style="color:var(--muted);font-size:11px">to</span>
+                                    <input type="date" id="date-to" class="date-input" title="To date"
+                                        onchange="setDateFilter('custom')" />
+                                </div>
+                                <div class="date-separator"></div>
+                                <span id="date-active-badge" class="date-filter-active-badge"
+                                    style="display:none"></span>
+                                <button class="date-filter-clear" id="date-clear-btn" onclick="clearDateFilter()"
+                                    style="display:none">✕ Clear</button>
+                            </div>
+                            <div class="filter-tabs">
+                                <button class="filter-tab active" id="tab-all"
+                                    onclick="filterAlerts('all')">All</button>
+                                <button class="filter-tab" id="tab-active"
+                                    onclick="filterAlerts('active')">Active</button>
+                                <button class="filter-tab" id="tab-resolved"
+                                    onclick="filterAlerts('resolved')">Resolved</button>
+                            </div>
+                            <div class="alerts-scroll">
+                                <table class="alerts-table">
+                                    <thead>
+                                        <tr>
+                                            <th>#</th>
+                                            <th>Person</th>
+                                            <th>Coordinates</th>
+                                            <th>Time</th>
+                                            <th>Status</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="alerts-tbody">
+                                        <tr>
+                                            <td colspan="6">
+                                                <div class="empty-state">
+                                                    <div class="empty-icon">📡</div>
+                                                    <p>Loading alerts...</p>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Alert Detail Panel (hidden until an alert is selected) -->
+                        <div class="detail-panel" id="detail-panel" style="display:none">
+                            <div class="detail-content" id="detail-content">
+                                <div class="detail-header" id="detail-header"></div>
+                                <div class="detail-body" id="detail-body"></div>
+                                <button class="btn-resolve" id="btn-resolve-alert" onclick="resolveSelectedAlert()">
+                                    ✅ Mark as Resolved
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ── MAP VIEW ── -->
+                <div id="map-view"
+                    style="display:none;flex:1;flex-direction:column;position:relative;overflow:hidden;border-radius:16px">
+
+                    <!-- Floating top bar -->
+                    <div id="map-topbar" style="
+                        position:absolute;top:16px;left:50%;transform:translateX(-50%);
+                        z-index:10;display:flex;align-items:center;gap:10px;
+                        background:rgba(14,20,32,0.92);backdrop-filter:blur(12px);
+                        border:1px solid rgba(255,255,255,0.1);border-radius:50px;
+                        padding:8px 18px;box-shadow:0 4px 24px rgba(0,0,0,0.5);
+                    ">
+                        <span style="font-size:13px;font-weight:700">🗺️ All Alerts Map</span>
+                        <div style="width:1px;height:16px;background:rgba(255,255,255,0.1)"></div>
+                        <span id="map-active-badge" style="
+                            background:rgba(255,45,85,0.2);border:1px solid rgba(255,45,85,0.4);
+                            border-radius:20px;padding:2px 10px;font-size:11px;
+                            font-weight:700;color:var(--red);display:flex;align-items:center;gap:5px;
+                        "><span
+                                style="width:6px;height:6px;border-radius:50%;background:var(--red);display:inline-block;animation:blink 1s infinite"></span>
+                            <span id="map-active-count">0</span> Active
+                        </span>
+                        <span id="map-resolved-badge" style="
+                            background:rgba(52,199,89,0.12);border:1px solid rgba(52,199,89,0.3);
+                            border-radius:20px;padding:2px 10px;font-size:11px;
+                            font-weight:700;color:var(--green);
+                        "><span id="map-resolved-count">0</span> Resolved</span>
+                        <div style="width:1px;height:16px;background:rgba(255,255,255,0.1)"></div>
+                        <!-- Filter toggles -->
+                        <button id="map-filter-active" onclick="setMapFilter('active')" style="
+                            background:rgba(255,45,85,0.15);border:1px solid rgba(255,45,85,0.4);
+                            border-radius:20px;padding:3px 12px;font-size:11px;font-weight:700;
+                            color:var(--red);cursor:pointer;font-family:var(--font);transition:all 0.2s;
+                        ">🔴 Active</button>
+                        <button id="map-filter-all" onclick="setMapFilter('all')" style="
+                            background:rgba(255,255,255,0.06);border:1px solid var(--border);
+                            border-radius:20px;padding:3px 12px;font-size:11px;font-weight:700;
+                            color:var(--muted);cursor:pointer;font-family:var(--font);transition:all 0.2s;
+                        ">All</button>
+                        <button onclick="renderAllAlertsMap()" style="
+                            background:rgba(255,255,255,0.06);border:1px solid var(--border);
+                            border-radius:20px;padding:3px 12px;font-size:11px;font-weight:600;
+                            color:var(--muted);cursor:pointer;font-family:var(--font);transition:all 0.2s;
+                        " onmouseover="this.style.color='var(--text)'"
+                            onmouseout="this.style.color='var(--muted)'">&#8635; Refresh</button>
+                    </div>
+
+                    <!-- The map canvas fills everything -->
+                    <div id="all-alerts-map" style="width:100%;height:100%;border-radius:16px"></div>
+
+                    <!-- Bottom-left legend -->
+                    <div style="
+                        position:absolute;bottom:20px;left:20px;z-index:10;
+                        background:rgba(14,20,32,0.92);backdrop-filter:blur(12px);
+                        border:1px solid rgba(255,255,255,0.1);border-radius:14px;
+                        padding:12px 16px;font-size:12px;display:flex;flex-direction:column;gap:8px;
+                        box-shadow:0 4px 20px rgba(0,0,0,0.5);
+                    ">
+                        <div
+                            style="font-weight:700;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)">
+                            Legend</div>
+                        <div style="display:flex;align-items:center;gap:8px">
+                            <span
+                                style="width:12px;height:12px;border-radius:50%;background:var(--red);display:inline-block;box-shadow:0 0 8px rgba(255,45,85,0.6)"></span>
+                            Active SOS Alert
+                        </div>
+                        <div style="display:flex;align-items:center;gap:8px">
+                            <span
+                                style="width:12px;height:12px;border-radius:50%;background:#666;display:inline-block"></span>
+                            Resolved Alert
+                        </div>
+                        <div style="font-size:10px;color:var(--muted);margin-top:2px">Click a pin to view details</div>
+                    </div>
+                </div>
+
+                <!-- ── STATISTICS VIEW ── -->
+                <div id="stats-view">
+
+                    <!-- Key metrics row -->
+                    <div class="metric-cards-row">
+                        <div class="metric-card">
+                            <div class="metric-icon">👥</div>
+                            <div>
+                                <div class="metric-value" id="ms-users" style="color:var(--blue)">–</div>
+                                <div class="metric-label">Unique Users</div>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon">⚡</div>
+                            <div>
+                                <div class="metric-value" id="ms-avgres" style="color:var(--yellow)">–</div>
+                                <div class="metric-label">Avg Resolution Time</div>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon">🕐</div>
+                            <div>
+                                <div class="metric-value" id="ms-peak" style="color:var(--green)">–</div>
+                                <div class="metric-label">Peak Alert Hour</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Charts row -->
+                    <div class="charts-row">
+                        <!-- 7-day bar chart -->
+                        <div class="chart-card">
+                            <h3>📈 Alerts – Last 7 Days</h3>
+                            <div class="bar-chart-wrap" id="bar-chart"></div>
+                        </div>
+
+                        <!-- Donut chart -->
+                        <div class="chart-card">
+                            <h3>📊 Status Breakdown</h3>
+                            <div class="donut-wrap">
+                                <canvas id="donut-canvas" width="140" height="140"></canvas>
+                                <div class="donut-legend">
+                                    <div class="legend-item">
+                                        <div class="legend-left">
+                                            <div class="legend-dot" style="background:var(--red)"></div>
+                                            <span style="color:var(--muted)">Active</span>
+                                        </div>
+                                        <span class="legend-val" id="donut-active-val">–</span>
+                                    </div>
+                                    <div class="legend-item">
+                                        <div class="legend-left">
+                                            <div class="legend-dot" style="background:var(--green)"></div>
+                                            <span style="color:var(--muted)">Resolved</span>
+                                        </div>
+                                        <span class="legend-val" id="donut-resolved-val">–</span>
+                                    </div>
+                                    <div class="legend-item"
+                                        style="margin-top:6px;padding-top:8px;border-top:1px solid var(--border)">
+                                        <div class="legend-left" style="color:var(--muted)">Resolution Rate</div>
+                                        <span class="legend-val" id="donut-rate-val" style="color:var(--green)">–</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Top users -->
+                    <div class="top-users-card">
+                        <h3>🏆 Top Alert Users</h3>
+                        <table class="top-users-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Name</th>
+                                    <th>Phone</th>
+                                    <th>Alerts</th>
+                                    <th>Active / Resolved</th>
+                                </tr>
+                            </thead>
+                            <tbody id="top-users-tbody">
+                                <tr>
+                                    <td colspan="5" style="text-align:center;color:var(--muted);padding:30px">Loading...
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ─── State ────────────────────────────────────────────────────────────────
+        let allAlerts = [];     // Full list of alerts fetched from API
+        let filteredAlerts = [];     // After applying the active filter
+        let selectedAlert = null;   // Currently selected alert for detail view
+        let currentFilter = 'all';  // Current filter tab
+        let socket = null;
+        let liveTrailCoords = [];      // Array of [lat, lng] for the live movement trail
+        let liveTrailPolyline = null;  // Leaflet polyline object for the trail
+
+        // ─── Init ─────────────────────────────────────────────────────────────────
+        document.addEventListener('DOMContentLoaded', () => {
+            connectWebSocket();
+            loadAlerts();
+            loadStats();
+            // Refresh stats every 30 seconds
+            setInterval(loadStats, 30000);
+        });
+
+        // ─── WebSocket connection ────────────────────────────────────────────────────────────
+        /**
+         * Connect to the Flask-SocketIO backend.
+         * We listen for:
+         *   new_sos_alert  → a new emergency was sent by a user
+         *   alert_resolved → an admin resolved an alert elsewhere
+         */
+        function connectWebSocket() {
+            socket = io();
+
+            socket.on('connect', () => {
+                setWSStatus(true);
+                console.log('✅ WebSocket connected');
+            });
+
+            socket.on('disconnect', () => {
+                setWSStatus(false);
+                console.log('❌ WebSocket disconnected');
+            });
+
+            // ─── NEW ALERT RECEIVED IN REAL-TIME ──────────────
+            socket.on('new_sos_alert', (alert) => {
+                console.log('🚨 New SOS Alert received:', alert);
+
+                // Add to our local list at the top
+                allAlerts.unshift(alert);
+                applyFilter(currentFilter);
+                loadStats();
+
+                // Show a toast notification (popup in the corner)
+                showToast(
+                    '🚨 NEW SOS ALERT',
+                    `${alert.user_name} (${alert.phone}) – ${formatTime(alert.timestamp)}`,
+                    'var(--red)'
+                );
+
+                // Play an alert sound (browser beep via Web Audio API)
+                playAlertSound();
+
+                // → Also drop a new pin on the All Alerts Map (if open)
+                mapOnNewAlert(alert);
+            });
+
+            // ─── ALERT RESOLVED BY ANOTHER ADMIN ─────────────
+            socket.on('alert_resolved', ({ id, notes }) => {
+                const alert = allAlerts.find(a => a.id === id);
+                if (alert) {
+                    alert.status = 'resolved';
+                    alert.notes = notes;
+                }
+                applyFilter(currentFilter);
+                loadStats();
+
+                // If this resolved alert is currently selected, update the detail view
+                if (selectedAlert && selectedAlert.id === id) {
+                    selectedAlert.status = 'resolved';
+                    showAlertDetail(selectedAlert);
+                }
+                showToast('✅ Alert Resolved', `Alert #${id} was marked as resolved`, 'var(--green)');
+
+                // → Grey-out / remove the pin from the All Alerts Map
+                mapOnResolve(id);
+            });
+
+            // ─── LIVE LOCATION UPDATE ────────────────────────────────────────
+            // Received when the user's phone sends a new GPS position.
+            // If the matching alert is selected, we move the map marker in real-time.
+            socket.on('location_update', (data) => {
+                onLocationUpdate(data);
+            });
+        }
+
+        function setWSStatus(connected) {
+            const dot = document.getElementById('ws-dot');
+            const text = document.getElementById('ws-status-text');
+            dot.style.background = connected ? 'var(--green)' : 'var(--red)';
+            text.textContent = connected ? 'Live – Connected' : 'Disconnected';
+        }
+
+        // ─── Load Alerts from API ─────────────────────────────────────────────────
+        async function loadAlerts() {
+            try {
+                const res = await fetch('/api/alerts?limit=100');
+                const data = await res.json();
+                allAlerts = data.alerts || [];
+                applyFilter(currentFilter);
+            } catch (err) {
+                console.error('Failed to load alerts:', err);
+                document.getElementById('alerts-tbody').innerHTML = `
+      <tr><td colspan="6">
+        <div class="empty-state">
+          <div class="empty-icon">❌</div>
+          <p>Failed to load alerts. Is the server running?</p>
+        </div>
+      </td></tr>`;
+            }
+        }
+
+        async function loadStats() {
+            try {
+                const res = await fetch('/api/stats');
+                const data = await res.json();
+                document.getElementById('stat-active').textContent = data.active ?? '–';
+                document.getElementById('stat-resolved').textContent = data.resolved ?? '–';
+                document.getElementById('stat-today').textContent = data.today ?? '–';
+                document.getElementById('stat-total').textContent = data.total ?? '–';
+            } catch (err) {
+                console.error('Stats load failed:', err);
+            }
+        }
+
+        // ─── View Switching ───────────────────────────────────────────────────────────────
+        function _setNav(active) {
+            ['alerts', 'stats', 'map'].forEach(id => {
+                const el = document.getElementById(`nav-${id}`);
+                if (el) el.classList.toggle('active', id === active);
+            });
+        }
+
+        function showAlertsView() {
+            document.getElementById('alerts-view').style.display = '';
+            document.getElementById('stats-view').classList.remove('visible');
+            document.getElementById('map-view').style.display = 'none';
+            _setNav('alerts');
+        }
+
+        function showStatsView() {
+            document.getElementById('alerts-view').style.display = 'none';
+            document.getElementById('stats-view').classList.add('visible');
+            document.getElementById('map-view').style.display = 'none';
+            _setNav('stats');
+            loadDetailedStats();
+        }
+
+        function showMapView() {
+            document.getElementById('alerts-view').style.display = 'none';
+            document.getElementById('stats-view').classList.remove('visible');
+            document.getElementById('map-view').style.display = 'flex';
+            _setNav('map');
+            // Slight delay so the div is fully rendered before initialising the map
+            setTimeout(renderAllAlertsMap, 80);
+        }
+
+        // ─── ALL ALERTS MAP (Leaflet.js – free, no API key) ────────────────────────
+        let _allMap = null;  // Leaflet Map instance
+        let _allMarkers = {};    // { alertId: { marker, popup } }
+        let _mapFilter = 'active';  // 'active' | 'all'
+        let _mapAutoRefresh = null;  // setInterval handle
+
+        async function renderAllAlertsMap() {
+            // Fetch all alerts
+            let alerts;
+            try {
+                const res = await fetch('/api/alerts?limit=200&status=all');
+                const data = await res.json();
+                alerts = data.alerts || [];
+            } catch (e) { console.error('Map fetch failed', e); return; }
+
+            // Filter
+            const visible = _mapFilter === 'active'
+                ? alerts.filter(a => a.status === 'active') : alerts;
+
+            // Counts
+            document.getElementById('map-active-count').textContent = alerts.filter(a => a.status === 'active').length;
+            document.getElementById('map-resolved-count').textContent = alerts.filter(a => a.status === 'resolved').length;
+
+            const withLoc = visible.filter(a => a.latitude && a.longitude &&
+                !(a.latitude === 0 && a.longitude === 0));
+            const centre = withLoc.length > 0
+                ? [withLoc.reduce((s, a) => s + a.latitude, 0) / withLoc.length,
+                withLoc.reduce((s, a) => s + a.longitude, 0) / withLoc.length]
+                : [20.5937, 78.9629]; // India default
+
+            const mapEl = document.getElementById('all-alerts-map');
+            if (!mapEl) return;
+
+            // Create Leaflet map once; remove & recreate on filter change to clear markers cleanly
+            if (_allMap) {
+                _allMap.remove();
+                _allMap = null;
+                _allMarkers = {};
+            }
+
+            const zoom = withLoc.length === 0 ? 5 : withLoc.length === 1 ? 14 : 10;
+            _allMap = L.map(mapEl, { zoomControl: true }).setView(centre, zoom);
+
+            // Dark tile layer (CartoDB Dark Matter – free, no key)
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                maxZoom: 19
+            }).addTo(_allMap);
+
+            // Place markers
+            visible.forEach(alert => {
+                if (!alert.latitude || !alert.longitude) return;
+                if (alert.latitude === 0 && alert.longitude === 0) return;
+                addMapMarker(alert);
+            });
+
+            // Fit bounds when multiple alerts
+            if (withLoc.length > 1) {
+                const group = L.featureGroup(
+                    Object.values(_allMarkers).map(m => m.marker)
+                );
+                _allMap.fitBounds(group.getBounds().pad(0.15));
+            }
+
+            // Auto-refresh every 30 s
+            if (!_mapAutoRefresh) {
+                _mapAutoRefresh = setInterval(() => {
+                    if (document.getElementById('map-view').style.display !== 'none') {
+                        renderAllAlertsMap();
+                    }
+                }, 30000);
+            }
+        }
+
+        /**
+         * addMapMarker(alert)
+         * Leaflet version: red circle for active, grey for resolved.
+         * Popup shows name, phone, elapsed time and a Resolve button.
+         */
+        function addMapMarker(alert) {
+            if (!_allMap) return;
+            const isActive = alert.status === 'active';
+            const latLng = [alert.latitude, alert.longitude];
+
+            const marker = L.circleMarker(latLng, {
+                radius: isActive ? 11 : 8,
+                fillColor: isActive ? '#ff2d55' : '#666666',
+                color: isActive ? '#ffffff' : '#999999',
+                weight: isActive ? 2.5 : 1.5,
+                opacity: 1,
+                fillOpacity: 1
+            }).addTo(_allMap);
+
+            const elapsed = isActive
+                ? `<div style="margin-top:5px;font-size:11px;color:#ff2d55;font-weight:700">⏱ ${elapsedLabel(alert.timestamp)}</div>`
+                : `<div style="margin-top:5px;font-size:11px;color:#34c759">✓ Resolved</div>`;
+            const mapsLink = `https://www.google.com/maps?q=${alert.latitude},${alert.longitude}`;
+            const resolveBtn = isActive
+                ? `<button onclick="resolveAlert(${alert.id})" style="margin-top:7px;background:#34c759;border:none;border-radius:5px;padding:4px 10px;font-size:11px;font-weight:700;color:#fff;cursor:pointer;width:100%">✅ Resolve</button>`
+                : '';
+
+            const popupHtml = `
+                <div style="font-family:Inter,sans-serif;color:#111;min-width:170px">
+                    <div style="font-weight:800;font-size:13px">${escapeHtml(alert.user_name)}</div>
+                    <div style="font-size:12px;color:#555">${escapeHtml(alert.phone)}</div>
+                    <div style="font-size:10px;color:#777;margin-top:3px">#${alert.id} · ${new Date(alert.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                    ${elapsed}
+                    <a href="${mapsLink}" target="_blank" style="display:block;margin-top:6px;font-size:11px;color:#0a84ff;font-weight:600;text-decoration:none">🗺 Open in Google Maps</a>
+                    ${resolveBtn}
+                </div>`;
+
+            marker.bindPopup(popupHtml, { maxWidth: 220 });
+            marker.on('click', () => {
+                // Close all other popups first
+                Object.values(_allMarkers).forEach(m => m.marker.closePopup());
+                marker.openPopup();
+            });
+
+            _allMarkers[alert.id] = { marker };
+        }
+
+        /** Toggle map filter */
+        function setMapFilter(mode) {
+            _mapFilter = mode;
+            const btnActive = document.getElementById('map-filter-active');
+            const btnAll = document.getElementById('map-filter-all');
+            if (mode === 'active') {
+                btnActive.style.cssText += ';background:rgba(255,45,85,0.15);border-color:rgba(255,45,85,0.4);color:var(--red)';
+                btnAll.style.cssText += ';background:rgba(255,255,255,0.06);border-color:var(--border);color:var(--muted)';
+            } else {
+                btnAll.style.cssText += ';background:rgba(10,132,255,0.15);border-color:rgba(10,132,255,0.4);color:var(--blue)';
+                btnActive.style.cssText += ';background:rgba(255,255,255,0.06);border-color:var(--border);color:var(--muted)';
+            }
+            renderAllAlertsMap();
+        }
+
+        /** WebSocket: new alert → drop red pin instantly */
+        function mapOnNewAlert(alert) {
+            if (document.getElementById('map-view').style.display === 'none') return;
+            if (!_allMap) return;
+            const cur = parseInt(document.getElementById('map-active-count').textContent || '0');
+            document.getElementById('map-active-count').textContent = cur + 1;
+            addMapMarker(alert);
+        }
+
+        /** WebSocket: resolved → grey out or remove pin */
+        function mapOnResolve(id) {
+            if (!_allMarkers[id]) return;
+            const { marker } = _allMarkers[id];
+            marker.setStyle({ fillColor: '#666', color: '#999', weight: 1.5, radius: 8 });
+            const curActive = parseInt(document.getElementById('map-active-count').textContent || '1');
+            const curResolved = parseInt(document.getElementById('map-resolved-count').textContent || '0');
+            document.getElementById('map-active-count').textContent = Math.max(0, curActive - 1);
+            document.getElementById('map-resolved-count').textContent = curResolved + 1;
+            if (_mapFilter === 'active') { marker.remove(); delete _allMarkers[id]; }
+        }
+
+        // ─── Detailed Stats ──────────────────────────────────────────────────────────
+        async function loadDetailedStats() {
+            try {
+                const res = await fetch('/api/stats/detailed');
+                const d = await res.json();
+
+                // Key metric cards
+                document.getElementById('ms-users').textContent = d.unique_users ?? '–';
+                if (d.avg_resolution_minutes != null) {
+                    const mins = d.avg_resolution_minutes;
+                    document.getElementById('ms-avgres').textContent =
+                        mins >= 60 ? (mins / 60).toFixed(1) + ' hr' : mins.toFixed(0) + ' min';
+                } else {
+                    document.getElementById('ms-avgres').textContent = 'N/A';
+                }
+                document.getElementById('ms-peak').textContent = d.peak_hour ?? 'N/A';
+
+                // Charts
+                renderBarChart(d.daily_counts || []);
+                renderDonutChart(d.active || 0, d.resolved || 0, d.resolution_rate || 0);
+                renderTopUsers(d.top_users || []);
+
+            } catch (err) {
+                console.error('Detailed stats failed:', err);
+            }
+        }
+
+        // ─── Bar Chart (7-day) ───────────────────────────────────────────────────────
+        function renderBarChart(daily) {
+            const wrap = document.getElementById('bar-chart');
+            if (!wrap) return;
+            const max = Math.max(...daily.map(d => d.count), 1);
+
+            wrap.innerHTML = daily.map(d => {
+                const pct = (d.count / max) * 100;
+                const dayLabel = new Date(d.day + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' });
+                const isToday = d.day === new Date().toISOString().split('T')[0];
+                return `
+                <div class="bar-col">
+                    <div class="bar-fill${isToday ? ' today' : ''}"
+                         data-count="${d.count} alert${d.count !== 1 ? 's' : ''}"
+                         style="height:${pct}%; background:${isToday ? 'linear-gradient(180deg,#0af,rgba(0,170,255,0.3))' : 'linear-gradient(180deg,var(--red),rgba(255,45,85,0.3))'};"></div>
+                    <div class="bar-label">${dayLabel}</div>
+                    <div class="bar-label" style="font-weight:700;color:var(--text)">${d.count}</div>
+                </div>`;
+            }).join('');
+        }
+
+        // ─── Donut Chart (canvas) ────────────────────────────────────────────────────
+        function renderDonutChart(active, resolved, rate) {
+            const canvas = document.getElementById('donut-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const total = active + resolved || 1;
+            const cx = 70, cy = 70, r = 55, stroke = 18;
+
+            ctx.clearRect(0, 0, 140, 140);
+
+            // Background ring
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+            ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+            ctx.lineWidth = stroke;
+            ctx.stroke();
+
+            // Helper to draw arc segment
+            function drawArc(startFrac, endFrac, color) {
+                const start = -Math.PI / 2 + startFrac * 2 * Math.PI;
+                const end = -Math.PI / 2 + endFrac * 2 * Math.PI;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, start, end);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = stroke;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+            }
+
+            const resolvedFrac = resolved / total;
+            const activeFrac = active / total;
+
+            if (resolved > 0) drawArc(0, resolvedFrac, '#34c759');
+            if (active > 0) drawArc(resolvedFrac, resolvedFrac + activeFrac, '#ff2d55');
+
+            // Centre text
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 18px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(total, cx, cy - 9);
+            ctx.font = '11px Inter, sans-serif';
+            ctx.fillStyle = 'rgba(255,255,255,0.45)';
+            ctx.fillText('total', cx, cy + 10);
+
+            // Legend values
+            document.getElementById('donut-active-val').textContent = active;
+            document.getElementById('donut-resolved-val').textContent = resolved;
+            document.getElementById('donut-rate-val').textContent = rate + '%';
+        }
+
+        // ─── Top Users Table ─────────────────────────────────────────────────────────
+        function renderTopUsers(users) {
+            const tbody = document.getElementById('top-users-tbody');
+            if (!tbody) return;
+            if (!users.length) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:30px">No data yet</td></tr>`;
+                return;
+            }
+            const maxCount = users[0].alert_count || 1;
+            const rankClasses = ['gold', 'silver', 'bronze'];
+            tbody.innerHTML = users.map((u, i) => {
+                const barWidth = Math.round((u.alert_count / maxCount) * 120);
+                const rankClass = rankClasses[i] || '';
+                return `
+                <tr>
+                    <td><span class="rank-badge ${rankClass}">${i + 1}</span></td>
+                    <td style="font-weight:600">${escapeHtml(u.user_name)}</td>
+                    <td style="color:var(--muted);font-size:12px">${escapeHtml(u.phone)}</td>
+                    <td>
+                        <div class="alert-bar">
+                            <div class="alert-bar-fill" style="width:${barWidth}px"></div>
+                            <span style="font-weight:700">${u.alert_count}</span>
+                        </div>
+                    </td>
+                    <td>
+                        <span style="color:var(--red)">${u.active_count} active</span>
+                        &nbsp;/&nbsp;
+                        <span style="color:var(--green)">${u.resolved_count} resolved</span>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+
+
+        // ─── Search ───────────────────────────────────────────────────────────────
+        let searchQuery = '';
+
+        function onSearchInput(val) {
+            searchQuery = val.trim().toLowerCase();
+            document.getElementById('search-clear').style.display = searchQuery ? '' : 'none';
+            applyFilter(currentFilter);
+        }
+
+        function clearSearch() {
+            searchQuery = '';
+            document.getElementById('search-input').value = '';
+            document.getElementById('search-clear').style.display = 'none';
+            applyFilter(currentFilter);
+        }
+
+        // ─── Date Filter ─────────────────────────────────────────────────────────
+        let activeDateFilter = null;   // 'today' | 'yesterday' | 'week' | 'custom' | null
+        let dateFrom = null;           // JS Date midnight (local), start of range
+        let dateTo = null;           // JS Date end-of-day (local), end of range
+
+        function localMidnight(daysAgo = 0) {
+            const d = new Date();
+            d.setDate(d.getDate() - daysAgo);
+            d.setHours(0, 0, 0, 0);
+            return d;
+        }
+
+        function localEndOfDay(daysAgo = 0) {
+            const d = new Date();
+            d.setDate(d.getDate() - daysAgo);
+            d.setHours(23, 59, 59, 999);
+            return d;
+        }
+
+        function toInputDate(d) {
+            // Returns 'YYYY-MM-DD' string for an input[type=date]
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function setDateFilter(preset) {
+            // Remove active class from all preset buttons
+            ['today', 'yesterday', 'week'].forEach(p => {
+                const btn = document.getElementById(`date-btn-${p}`);
+                if (btn) btn.classList.remove('active');
+            });
+
+            if (preset === 'today') {
+                dateFrom = localMidnight(0);
+                dateTo = localEndOfDay(0);
+                activeDateFilter = 'today';
+                document.getElementById('date-btn-today').classList.add('active');
+                document.getElementById('date-from').value = toInputDate(dateFrom);
+                document.getElementById('date-to').value = toInputDate(dateTo);
+                updateDateBadge('Today');
+
+            } else if (preset === 'yesterday') {
+                dateFrom = localMidnight(1);
+                dateTo = localEndOfDay(1);
+                activeDateFilter = 'yesterday';
+                document.getElementById('date-btn-yesterday').classList.add('active');
+                document.getElementById('date-from').value = toInputDate(dateFrom);
+                document.getElementById('date-to').value = toInputDate(dateTo);
+                updateDateBadge('Yesterday');
+
+            } else if (preset === 'week') {
+                dateFrom = localMidnight(6);
+                dateTo = localEndOfDay(0);
+                activeDateFilter = 'week';
+                document.getElementById('date-btn-week').classList.add('active');
+                document.getElementById('date-from').value = toInputDate(dateFrom);
+                document.getElementById('date-to').value = toInputDate(dateTo);
+                updateDateBadge('Last 7 Days');
+
+            } else if (preset === 'custom') {
+                const fromVal = document.getElementById('date-from').value;
+                const toVal = document.getElementById('date-to').value;
+                if (!fromVal && !toVal) { clearDateFilter(); return; }
+                dateFrom = fromVal ? new Date(fromVal + 'T00:00:00') : null;
+                dateTo = toVal ? new Date(toVal + 'T23:59:59') : null;
+                activeDateFilter = 'custom';
+                const label = fromVal && toVal ? `${fromVal} → ${toVal}`
+                    : fromVal ? `From ${fromVal}`
+                        : `Until ${toVal}`;
+                updateDateBadge(label);
+            }
+
+            applyFilter(currentFilter);
+        }
+
+        function updateDateBadge(label) {
+            const badge = document.getElementById('date-active-badge');
+            const clearBtn = document.getElementById('date-clear-btn');
+            badge.textContent = '📅 ' + label;
+            badge.style.display = '';
+            clearBtn.style.display = '';
+        }
+
+        function clearDateFilter() {
+            activeDateFilter = null;
+            dateFrom = null;
+            dateTo = null;
+            document.getElementById('date-from').value = '';
+            document.getElementById('date-to').value = '';
+            ['today', 'yesterday', 'week'].forEach(p => {
+                const btn = document.getElementById(`date-btn-${p}`);
+                if (btn) btn.classList.remove('active');
+            });
+            document.getElementById('date-active-badge').style.display = 'none';
+            document.getElementById('date-clear-btn').style.display = 'none';
+            applyFilter(currentFilter);
+        }
+
+        // ─── Filter Alerts ────────────────────────────────────────────────────────
+        function filterAlerts(filter) {
+            currentFilter = filter;
+            ['all', 'active', 'resolved'].forEach(f => {
+                document.getElementById(`tab-${f}`).classList.toggle('active', f === filter);
+            });
+            applyFilter(filter);
+        }
+
+        function applyFilter(filter) {
+            let base = filter === 'all' ? [...allAlerts] : allAlerts.filter(a => a.status === filter);
+
+            // Apply search (name or phone)
+            if (searchQuery) {
+                base = base.filter(a =>
+                    (a.user_name || '').toLowerCase().includes(searchQuery) ||
+                    (a.phone || '').toLowerCase().includes(searchQuery)
+                );
+            }
+
+            // Apply date filter
+            if (activeDateFilter && (dateFrom || dateTo)) {
+                base = base.filter(a => {
+                    if (!a.timestamp) return false;
+                    const ts = new Date(a.timestamp).getTime();
+                    if (dateFrom && ts < dateFrom.getTime()) return false;
+                    if (dateTo && ts > dateTo.getTime()) return false;
+                    return true;
+                });
+            }
+
+            filteredAlerts = base;
+            document.getElementById('alert-count').textContent = `${filteredAlerts.length} alert${filteredAlerts.length !== 1 ? 's' : ''}`;
+            renderAlertsTable(filteredAlerts);
+        }
+
+        // ─── Render Alerts Table ──────────────────────────────────────────────────
+        function renderAlertsTable(alerts) {
+            const tbody = document.getElementById('alerts-tbody');
+
+            if (alerts.length === 0) {
+                tbody.innerHTML = `
+      <tr><td colspan="6">
+        <div class="empty-state">
+          <div class="empty-icon">🟢</div>
+          <p>No ${currentFilter !== 'all' ? currentFilter : ''} alerts found</p>
+        </div>
+      </td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = alerts.map(alert => `
+    <tr class="alert-row" id="row-${alert.id}" onclick="showAlertDetail(${JSON.stringify(alert).replace(/"/g, '&quot;')})">
+      <td style="color:var(--muted);font-size:12px">#${alert.id}</td>
+      <td>
+        <div class="user-cell">${escapeHtml(alert.user_name)}</div>
+        <div class="phone-cell">${escapeHtml(alert.phone)}</div>
+      </td>
+      <td class="coord-cell">${formatCoord(alert.latitude)}, ${formatCoord(alert.longitude)}</td>
+      <td class="time-cell">
+        ${formatTime(alert.timestamp)}
+        ${alert.status === 'active' ? `<div class="time-ago ${getTimerClass(alert.timestamp)}" data-ts="${alert.timestamp}">${timeAgo(alert.timestamp)}</div>` : ''}
+      </td>
+      <td><span class="status-pill ${alert.status}">${alert.status}</span></td>
+      <td>
+        <div style="display:flex;gap:6px">
+          <button class="action-btn map-btn" onclick="event.stopPropagation();openMaps(${alert.latitude},${alert.longitude})">🗺 Map</button>
+          ${alert.status === 'active' ?
+                    `<button class="action-btn" onclick="event.stopPropagation();resolveAlert(${alert.id})">✓ Resolve</button>` :
+                    ''
+                }
+        </div>
+      </td>
+    </tr>
+  `).join('');
+        }
+
+        // ─── Alert Detail Panel ───────────────────────────────────────────────────
+        function closeDetailPanel() {
+            stopDetailTimer();
+            resetTrail();
+            selectedAlert = null;
+            document.getElementById('detail-panel').style.display = 'none';
+            document.getElementById('detail-content').classList.remove('visible');
+            document.getElementById('main-grid').style.gridTemplateColumns = '1fr';
+        }
+
+        function showAlertDetail(alert) {
+            // If passed as a string (from onclick attribute), parse it
+            if (typeof alert === 'string') alert = JSON.parse(alert);
+            selectedAlert = alert;
+
+            // Reset live tracking state for the new alert
+            resetTrail();
+
+            document.getElementById('detail-panel').style.display = 'flex';
+            document.getElementById('detail-content').classList.add('visible');
+            // Switch the grid to 2 columns now that the detail panel is open
+            document.getElementById('main-grid').style.gridTemplateColumns = '1fr 380px';
+
+            // Remove any existing live tracking badge
+            const existingBadge = document.getElementById('live-tracking-badge');
+            if (existingBadge) existingBadge.remove();
+
+            // Stop any running detail timer from a previously selected alert
+            stopDetailTimer();
+
+            // Header
+            const isActive = alert.status === 'active';
+            document.getElementById('detail-header').innerHTML = `
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+        <div style="flex:1">
+            <div class="alert-badge">🚨 Alert #${alert.id}</div>
+            <div class="detail-name">${escapeHtml(alert.user_name)}</div>
+            <div class="detail-sub">${escapeHtml(alert.phone)}</div>
+        </div>
+        <button onclick="closeDetailPanel()" title="Close" style="
+            background:rgba(255,255,255,0.06);border:1px solid var(--border);
+            border-radius:8px;padding:6px 9px;cursor:pointer;font-size:14px;
+            color:var(--muted);font-family:var(--font);flex-shrink:0;
+            transition:all 0.2s;line-height:1;
+        " onmouseover="this.style.color='var(--text)'" onmouseout="this.style.color='var(--muted)'">✕</button>
+    </div>
+    ${isActive ? `
+    <div class="elapsed-timer-wrap" id="detail-timer-wrap">
+        <div class="elapsed-timer-row">
+            <span class="elapsed-label">⏱ Active for</span>
+            <span class="elapsed-value" id="detail-elapsed-val">–</span>
+        </div>
+        <div class="elapsed-bar-bg"><div class="elapsed-bar-fill" id="detail-elapsed-bar" style="width:0%"></div></div>
+        <div class="elapsed-since" id="detail-elapsed-since"></div>
+    </div>` : ''}
+  `;
+
+            // Start the live stopwatch for active alerts
+            if (isActive) { startDetailTimer(alert.timestamp); }
+
+            // Map – use Leaflet.js + OpenStreetMap (free, no API key)
+            const lat = alert.latitude;
+            const lng = alert.longitude;
+            // Guard: treat 0,0 as no location (the ocean, not a real alert)
+            const hasLocation = !(lat === 0 && lng === 0) && lat !== null && lng !== null;
+            const mapsUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+
+            const mapHtml = hasLocation
+                ? `<div class="mini-map"><div id="alert-leaflet-map" style="width:100%;height:100%"></div></div>`
+                : `<div class="mini-map"><div class="map-placeholder"><span style="font-size:28px">📍</span><span>Location unavailable</span><span style="font-size:11px;color:var(--muted)">GPS was off or denied</span></div></div>`;
+
+            // Info rows
+            document.getElementById('detail-body').innerHTML = `
+    ${mapHtml}
+    ${hasLocation ? `<a class="open-maps-btn" href="${mapsUrl}" target="_blank">&#x1F5FA; Open in Google Maps</a>` : ''}
+    <div class="info-row"><span class="info-label">Status</span>
+      <span class="info-value"><span class="status-pill ${alert.status}">${alert.status}</span></span>
+    </div>
+    <div class="info-row"><span class="info-label">Time</span>
+      <span class="info-value">${new Date(alert.timestamp).toLocaleString()}</span>
+    </div>
+    <div class="info-row"><span class="info-label">Latitude</span>
+      <span class="info-value" id="live-lat">${hasLocation ? lat.toFixed(6) : 'N/A'}</span>
+    </div>
+    <div class="info-row"><span class="info-label">Longitude</span>
+      <span class="info-value" id="live-lng">${hasLocation ? lng.toFixed(6) : 'N/A'}</span>
+    </div>
+    <div class="info-row"><span class="info-label">Accuracy</span>
+      <span class="info-value" id="live-acc">${alert.accuracy > 0 ? '\u00b1' + alert.accuracy.toFixed(0) + 'm' : 'N/A'}</span>
+    </div>
+    ${alert.notes ? `
+    <div class="info-row"><span class="info-label">Notes</span>
+      <span class="info-value">${escapeHtml(alert.notes)}</span>
+    </div>` : ''}
+    ${alert.resolved_at ? `
+    <div class="info-row"><span class="info-label">Resolved at</span>
+      <span class="info-value">${new Date(alert.resolved_at).toLocaleString()}</span>
+    </div>` : ''}
+  `;
+
+            // ─── Render Leaflet mini-map AFTER innerHTML is set ───
+            if (hasLocation) {
+                setTimeout(() => {
+                    const mapEl = document.getElementById('alert-leaflet-map');
+                    if (!mapEl) return;
+
+                    // Destroy previous Leaflet instance on the same element
+                    if (window._lMap) {
+                        window._lMap.remove();
+                        window._lMap = null;
+                        window._lMapMarker = null;
+                    }
+
+                    // Create dark-tiled Leaflet map
+                    const lmap = L.map(mapEl, { zoomControl: true }).setView([lat, lng], 15);
+                    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                        attribution: '&copy; OpenStreetMap &copy; CARTO',
+                        maxZoom: 19
+                    }).addTo(lmap);
+
+                    // Custom red circle marker
+                    const marker = L.circleMarker([lat, lng], {
+                        radius: 10,
+                        fillColor: '#ff2d55',
+                        color: '#fff',
+                        weight: 2.5,
+                        opacity: 1,
+                        fillOpacity: 1
+                    }).addTo(lmap)
+                        .bindPopup(`<b>${escapeHtml(alert.user_name)}</b><br>${escapeHtml(alert.phone)}`, { closeButton: false })
+                        .openPopup();
+
+                    window._lMap = lmap;
+                    window._lMapMarker = marker;
+                }, 50);
+            }
+
+            // Resolve button
+            const resolveBtn = document.getElementById('btn-resolve-alert');
+            resolveBtn.disabled = alert.status === 'resolved';
+            resolveBtn.textContent = alert.status === 'resolved' ? '✓ Already Resolved' : '✅ Mark as Resolved';
+        }
+
+        // ─── Resolve Alert ────────────────────────────────────────────────────────
+        async function resolveSelectedAlert() {
+            if (!selectedAlert) return;
+            await resolveAlert(selectedAlert.id);
+        }
+
+        async function resolveAlert(alertId) {
+            const notes = prompt('Add a note (optional):', 'Responders dispatched') || '';
+
+            try {
+                const res = await fetch(`/api/alerts/${alertId}/resolve`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ notes })
+                });
+                const data = await res.json();
+
+                if (data.success) {
+                    // Update local state
+                    const alert = allAlerts.find(a => a.id === alertId);
+                    if (alert) { alert.status = 'resolved'; alert.notes = notes; }
+                    applyFilter(currentFilter);
+                    if (selectedAlert && selectedAlert.id === alertId) {
+                        selectedAlert.status = 'resolved';
+                        showAlertDetail(selectedAlert);
+                    }
+                    showToast('✅ Resolved', `Alert #${alertId} marked as resolved`, 'var(--green)');
+                    loadStats();
+                }
+            } catch (err) {
+                alert('Failed to resolve alert. Check server connection.');
+            }
+        }
+
+        // ─── Live Location Update Handler ────────────────────────────────────────────
+        /**
+         * onLocationUpdate(data):
+         * Called when a 'location_update' WebSocket event arrives from the server.
+         * - If the update is for the currently SELECTED alert → move the Leaflet marker
+         * - Always update the local allAlerts array with newest coordinates
+         * - Show/update the LIVE TRACKING badge in the detail panel
+         */
+        function onLocationUpdate(data) {
+            const { alert_id, latitude, longitude, accuracy, timestamp } = data;
+
+            // 1. Update the local cache so the table shows fresh coordinates
+            const alert = allAlerts.find(a => a.id === alert_id);
+            if (alert) {
+                alert.latitude = latitude;
+                alert.longitude = longitude;
+                // Refresh the coordinates column in the table row without full re-render
+                const coordCell = document.querySelector(`#row-${alert_id} .coord-cell`);
+                if (coordCell) {
+                    coordCell.textContent = `${formatCoord(latitude)}, ${formatCoord(longitude)}`;
+                    coordCell.classList.add('coord-updated');
+                    // Remove the class after animation
+                    setTimeout(() => coordCell.classList.remove('coord-updated'), 600);
+                }
+            }
+
+            // 2. If this alert is currently open in the detail panel, update the map
+            if (!selectedAlert || selectedAlert.id !== alert_id) return;
+
+            // Show or ensure the LIVE TRACKING badge is visible
+            let badge = document.getElementById('live-tracking-badge');
+            if (!badge) {
+                const header = document.getElementById('detail-header');
+                badge = document.createElement('div');
+                badge.id = 'live-tracking-badge';
+                badge.className = 'live-tracking-badge';
+                badge.textContent = 'LIVE TRACKING';
+                header.appendChild(badge);
+            }
+
+            // 3. Update the Lat/Lng info rows in the detail body
+            const latEl = document.getElementById('live-lat');
+            const lngEl = document.getElementById('live-lng');
+            const accEl = document.getElementById('live-acc');
+            if (latEl) latEl.textContent = latitude.toFixed(6);
+            if (lngEl) lngEl.textContent = longitude.toFixed(6);
+            if (accEl) accEl.textContent = accuracy > 0 ? '\u00b1' + accuracy.toFixed(0) + 'm' : 'N/A';
+
+            // Update stored selectedAlert coords
+            selectedAlert.latitude = latitude;
+            selectedAlert.longitude = longitude;
+
+            // 4. Move or update the Leaflet marker
+            if (!window._lMap) return;
+            const newLatLng = [latitude, longitude];
+
+            if (window._lMapMarker) {
+                window._lMapMarker.setLatLng(newLatLng);
+            } else {
+                window._lMapMarker = L.circleMarker(newLatLng, {
+                    radius: 10, fillColor: '#ff2d55',
+                    color: '#fff', weight: 2.5,
+                    opacity: 1, fillOpacity: 1
+                }).addTo(window._lMap);
+            }
+
+            // Smoothly pan to follow the marker
+            window._lMap.panTo(newLatLng);
+
+            // 5. Draw movement trail as a red dashed polyline
+            liveTrailCoords.push(newLatLng);
+            if (liveTrailPolyline) {
+                liveTrailPolyline.setLatLngs(liveTrailCoords);
+            } else {
+                liveTrailPolyline = L.polyline(liveTrailCoords, {
+                    color: '#ff2d55',
+                    weight: 3,
+                    opacity: 0.7,
+                    dashArray: '8, 8'
+                }).addTo(window._lMap);
+            }
+        }
+
+        // Reset trail state when a new alert is selected
+        function resetTrail() {
+            stopDetailTimer();   // ← also stop the elapsed stopwatch
+            liveTrailCoords = [];
+            if (liveTrailPolyline) {
+                liveTrailPolyline.remove();
+                liveTrailPolyline = null;
+            }
+            if (window._lMap) {
+                window._lMap.remove();
+                window._lMap = null;
+                window._lMapMarker = null;
+            }
+            // Remove the live tracking badge if it exists
+            const existingBadge = document.getElementById('live-tracking-badge');
+            if (existingBadge) existingBadge.remove();
+        }
+
+        // ─── Helpers ──────────────────────────────────────────────────────────────
+        function openMaps(lat, lng) {
+            // Guard against 0,0 (invalid location)
+            if (lat === 0 && lng === 0) {
+                alert('This alert has no valid GPS location.');
+                return;
+            }
+            window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank');
+        }
+
+        function formatTime(ts) {
+            if (!ts) return '?';
+            const d = new Date(ts);
+            return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' ' +
+                d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+        }
+
+        // ─── Response Timer ────────────────────────────────────────────────────────
+        /**
+         * timeAgo(ts) – human-readable full English elapsed time
+         * Examples: "just now", "45 seconds ago", "5 minutes ago",
+         *           "2 hours 15 minutes ago", "3 days ago"
+         */
+        function timeAgo(ts) {
+            if (!ts) return '';
+            const diffMs = Date.now() - new Date(ts).getTime();
+            if (diffMs < 0) return 'just now';
+            const secs = Math.floor(diffMs / 1000);
+            const mins = Math.floor(secs / 60);
+            const hrs = Math.floor(mins / 60);
+            const days = Math.floor(hrs / 24);
+
+            if (secs < 10) return 'just now';
+            if (secs < 60) return `${secs} second${secs !== 1 ? 's' : ''} ago`;
+            if (mins < 60) return `${mins} minute${mins !== 1 ? 's' : ''} ago`;
+            if (hrs < 24) {
+                const remMins = mins % 60;
+                return remMins > 0
+                    ? `${hrs} hour${hrs !== 1 ? 's' : ''} ${remMins} minute${remMins !== 1 ? 's' : ''} ago`
+                    : `${hrs} hour${hrs !== 1 ? 's' : ''} ago`;
+            }
+            const remHrs = hrs % 24;
+            return remHrs > 0
+                ? `${days} day${days !== 1 ? 's' : ''} ${remHrs} hour${remHrs !== 1 ? 's' : ''} ago`
+                : `${days} day${days !== 1 ? 's' : ''} ago`;
+        }
+
+        /**
+         * elapsedLabel(ts) – compact label for the detail panel stopwatch
+         * Examples: "5 minutes", "2 hours 15 minutes", "1 day 3 hours"
+         */
+        function elapsedLabel(ts) {
+            if (!ts) return '';
+            const diffMs = Math.max(0, Date.now() - new Date(ts).getTime());
+            const secs = Math.floor(diffMs / 1000);
+            const mins = Math.floor(secs / 60);
+            const hrs = Math.floor(mins / 60);
+            const days = Math.floor(hrs / 24);
+
+            if (secs < 60) return `${secs} second${secs !== 1 ? 's' : ''}`;
+            if (mins < 60) return `${mins} minute${mins !== 1 ? 's' : ''}`;
+            if (hrs < 24) {
+                const remMins = mins % 60;
+                return remMins > 0
+                    ? `${hrs} hour${hrs !== 1 ? 's' : ''} ${remMins} minute${remMins !== 1 ? 's' : ''}`
+                    : `${hrs} hour${hrs !== 1 ? 's' : ''}`;
+            }
+            const remHrs = hrs % 24;
+            return remHrs > 0
+                ? `${days} day${days !== 1 ? 's' : ''} ${remHrs} hour${remHrs !== 1 ? 's' : ''}`
+                : `${days} day${days !== 1 ? 's' : ''}`;
+        }
+
+        function getTimerClass(ts) {
+            const diffMins = Math.floor((Date.now() - new Date(ts).getTime()) / 60000);
+            if (diffMins >= 30) return 'urgent';
+            if (diffMins >= 10) return 'warning';
+            return '';
+        }
+
+        function getElapsedColorClass(ts) {
+            const diffMins = Math.floor((Date.now() - new Date(ts).getTime()) / 60000);
+            if (diffMins >= 30) return 'elapsed-urgent';
+            if (diffMins >= 10) return 'elapsed-warn';
+            return 'elapsed-ok';
+        }
+
+        // ─── Detail Panel Live Stopwatch ──────────────────────────────────────────
+        // Holds the setInterval ID for the detail panel stopwatch.
+        // Cleared whenever a new alert is selected or the panel closes.
+        let _detailTimerInterval = null;
+
+        /**
+         * startDetailTimer(ts)
+         * Injects and continuously updates the elapsed-time widget
+         * that appears inside the detail panel header for ACTIVE alerts.
+         */
+        function startDetailTimer(ts) {
+            stopDetailTimer();
+            const wrap = document.getElementById('detail-timer-wrap');
+            if (!wrap) return;
+
+            function tick() {
+                const valEl = document.getElementById('detail-elapsed-val');
+                const barEl = document.getElementById('detail-elapsed-bar');
+                const sinceEl = document.getElementById('detail-elapsed-since');
+                if (!valEl) { stopDetailTimer(); return; }
+
+                const diffMs = Math.max(0, Date.now() - new Date(ts).getTime());
+                const diffMins = diffMs / 60000;
+
+                valEl.textContent = elapsedLabel(ts);
+                valEl.className = 'elapsed-value ' + getElapsedColorClass(ts);
+
+                // Progress bar capped at 60 minutes → 100%
+                const pct = Math.min(100, (diffMins / 60) * 100);
+                const barColor = diffMins >= 30 ? '#ff2d55'
+                    : diffMins >= 10 ? '#ffd60a'
+                        : '#34c759';
+                if (barEl) {
+                    barEl.style.width = pct + '%';
+                    barEl.style.background = barColor;
+                }
+                if (sinceEl) {
+                    sinceEl.textContent = `Since ${new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+                }
+            }
+
+            tick();  // immediate first render
+            _detailTimerInterval = setInterval(tick, 1000);
+        }
+
+        function stopDetailTimer() {
+            if (_detailTimerInterval !== null) {
+                clearInterval(_detailTimerInterval);
+                _detailTimerInterval = null;
+            }
+        }
+
+        // ─── Global Ticker (table rows) ──────────────────────────────────────────
+        // Runs every second; only touches the DOM when elements are present.
+        setInterval(() => {
+            document.querySelectorAll('.time-ago[data-ts]').forEach(el => {
+                const ts = el.getAttribute('data-ts');
+                el.textContent = timeAgo(ts);
+                el.className = 'time-ago ' + getTimerClass(ts);
+            });
+        }, 1000);
+
+        // ─── Export CSV ───────────────────────────────────────────────────────────
+        function exportCSV() {
+            if (!filteredAlerts.length) {
+                showToast('⚠️ Nothing to export', 'No alerts match the current filter.', 'var(--yellow)');
+                return;
+            }
+            const headers = ['ID', 'Name', 'Phone', 'Latitude', 'Longitude', 'Status', 'Timestamp', 'Resolved At', 'Notes'];
+            const rows = filteredAlerts.map(a => [
+                a.id,
+                `"${(a.user_name || '').replace(/"/g, '""')}"`,
+                `"${(a.phone || '').replace(/"/g, '""')}"`,
+                a.latitude,
+                a.longitude,
+                a.status,
+                a.timestamp,
+                a.resolved_at || '',
+                `"${(a.notes || '').replace(/"/g, '""')}"`
+            ]);
+            const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `silentsignal_alerts_${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('⬇ Exported', `${filteredAlerts.length} alerts saved as CSV`, 'var(--green)');
+        }
+
+        function formatCoord(n) {
+            return typeof n === 'number' ? n.toFixed(4) : '?';
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        // ─── Toast Notifications ──────────────────────────────────────────────────
+        function showToast(title, body, color = 'var(--blue)') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.style.setProperty('--color', color);
+            toast.innerHTML = `
+    <div class="toast-title">${title}</div>
+    <div class="toast-body">${escapeHtml(body)}</div>
+  `;
+            container.appendChild(toast);
+            // Auto-remove after 6 seconds
+            setTimeout(() => toast.remove(), 6000);
+        }
+
+        // ─── Alert Sound (Web Audio API) ──────────────────────────────────────────
+        /**
+         * Play a simple alert beep using the Web Audio API.
+         * No external file needed – generated programmatically.
+         */
+        function playAlertSound() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                gain.gain.setValueAtTime(0.3, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
+                osc.start(ctx.currentTime);
+                osc.stop(ctx.currentTime + 0.8);
+            } catch (e) {
+                // Silent fail if audio not supported
+            }
+        }
+    </script>
+</body>
+
+</html>

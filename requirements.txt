@@ -1,0 +1,9 @@
+# ───────────────────────────────────────────────────────────────
+# SilentSignal – Python Dependencies
+# Install all with:  pip install -r requirements.txt
+# ───────────────────────────────────────────────────────────────
+
+flask==3.0.3               # Web framework – handles HTTP routes & HTML templates
+flask-socketio==5.3.6      # WebSocket support – real-time communication
+flask-cors==4.0.1          # Allows the frontend to talk to the backend
+eventlet==0.36.1           # Async networking library required by flask-socketio

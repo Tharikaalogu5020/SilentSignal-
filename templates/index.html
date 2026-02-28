@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <!-- Make it look great on mobile phones -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="description"
+    content="SilentSignal – Silent Emergency SOS Alert System. Shake your phone 3 times to send a distress signal." />
+  <title>SilentSignal – Silent SOS</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
+    rel="stylesheet" />
+  <!-- Socket.IO client -->
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+
+  <style>
+    /* ═══════════════════════════════════════════════
+       CSS VARIABLES – easily change the color theme
+       ═══════════════════════════════════════════════ */
+    :root {
+      --bg-dark: #07080f;
+      --bg-card: rgba(255, 255, 255, 0.04);
+      --border: rgba(255, 255, 255, 0.08);
+      --red: #ff2d55;
+      --red-glow: rgba(255, 45, 85, 0.35);
+      --red-dark: #c01a3a;
+      --green: #34c759;
+      --yellow: #ffd60a;
+      --text-primary: #f5f5f7;
+      --text-muted: rgba(245, 245, 247, 0.5);
+      --font: 'Inter', sans-serif;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg-dark);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+      /* Mobile-optimized */
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Animated grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255, 45, 85, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 45, 85, 0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    /* ─── SCREENS ─────────────────────────────────── */
+    .screen {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 24px 20px;
+      animation: fadeIn 0.4s ease;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* ─── HEADER ──────────────────────────────────── */
+    .app-header {
+      width: 100%;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+
+    .logo {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: var(--red);
+    }
+
+    .logo-dot {
+      color: var(--text-muted);
+    }
+
+    /* ─── REGISTRATION SCREEN ─────────────────────── */
+    #screen-register {
+      justify-content: center;
+    }
+
+    .register-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 36px 28px;
+      width: 100%;
+      max-width: 400px;
+      backdrop-filter: blur(20px);
+    }
+
+    .register-card h1 {
+      font-size: 26px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .register-card h1 span {
+      color: var(--red);
+    }
+
+    .register-card p {
+      color: var(--text-muted);
+      font-size: 14px;
+      margin-bottom: 28px;
+      line-height: 1.5;
+    }
+
+    /* Form fields */
+    .field-group {
+      margin-bottom: 16px;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .field-group input {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 16px;
+      font-family: var(--font);
+      color: var(--text-primary);
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .field-group input:focus {
+      border-color: var(--red);
+      box-shadow: 0 0 0 3px var(--red-glow);
+    }
+
+    .field-group input::placeholder {
+      color: var(--text-muted);
+    }
+
+    /* Primary button */
+    .btn-primary {
+      width: 100%;
+      background: linear-gradient(135deg, var(--red), var(--red-dark));
+      border: none;
+      border-radius: 14px;
+      padding: 16px;
+      font-size: 16px;
+      font-weight: 700;
+      font-family: var(--font);
+      color: #fff;
+      cursor: pointer;
+      margin-top: 8px;
+      transition: transform 0.15s, box-shadow 0.15s;
+      box-shadow: 0 4px 24px var(--red-glow);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 8px 32px var(--red-glow);
+    }
+
+    /* ─── MAIN SOS SCREEN ─────────────────────────── */
+    #screen-main {
+      gap: 20px;
+      justify-content: space-between;
+      padding-bottom: 36px;
+    }
+
+    /* User card at the top */
+    .user-card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      backdrop-filter: blur(20px);
+    }
+
+    .user-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--red), #ff6b35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .user-info-text .name {
+      font-weight: 700;
+      font-size: 15px;
+    }
+
+    .user-info-text .phone {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .connection-dot {
+      margin-left: auto;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse-dot 2s infinite;
+    }
+
+    @keyframes pulse-dot {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.4;
+      }
+    }
+
+    /* ─── SOS BUTTON ──────────────────────────────── */
+    .sos-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+    }
+
+    .shake-hint {
+      font-size: 13px;
+      color: var(--text-muted);
+      text-align: center;
+      letter-spacing: 0.5px;
+    }
+
+    .shake-hint span {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* Big SOS ring button */
+    .sos-ring {
+      position: relative;
+      width: 200px;
+      height: 200px;
+      cursor: pointer;
+    }
+
+    /* Outer ripple rings */
+    .sos-ring::before,
+    .sos-ring::after {
+      content: '';
+      position: absolute;
+      inset: -20px;
+      border-radius: 50%;
+      border: 2px solid var(--red);
+      opacity: 0;
+      animation: ripple 2.5s ease-out infinite;
+    }
+
+    .sos-ring::after {
+      animation-delay: 1.25s;
+    }
+
+    @keyframes ripple {
+      0% {
+        inset: 0;
+        opacity: 0.6;
+      }
+
+      100% {
+        inset: -40px;
+        opacity: 0;
+      }
+    }
+
+    .sos-btn {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ff4a67, var(--red-dark));
+      border: none;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      box-shadow:
+        0 0 60px var(--red-glow),
+        0 0 120px rgba(255, 45, 85, 0.1),
+        inset 0 2px 8px rgba(255, 255, 255, 0.2);
+      transition: transform 0.1s, box-shadow 0.1s;
+    }
+
+    .sos-btn:active {
+      transform: scale(0.96);
+      box-shadow: 0 0 30px var(--red-glow);
+    }
+
+    .sos-btn .sos-text {
+      font-size: 42px;
+      font-weight: 900;
+      color: #fff;
+      letter-spacing: -1px;
+      line-height: 1;
+    }
+
+    .sos-btn .sos-sub {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 3px;
+      color: rgba(255, 255, 255, 0.7);
+      text-transform: uppercase;
+    }
+
+    /* Shake counter badges */
+    .shake-indicators {
+      display: flex;
+      gap: 10px;
+    }
+
+    .shake-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      background: transparent;
+      transition: all 0.2s;
+    }
+
+    .shake-dot.active {
+      background: var(--red);
+      border-color: var(--red);
+      box-shadow: 0 0 10px var(--red);
+    }
+
+    /* ─── HOW TO USE card ─────────────────────────── */
+    .how-to-card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 20px;
+      backdrop-filter: blur(20px);
+    }
+
+    .how-to-card h3 {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .step {
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 10px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .step .step-icon {
+      font-size: 20px;
+      margin-bottom: 4px;
+    }
+
+    .step .step-text {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    /* ─── COUNTDOWN OVERLAY ───────────────────────── */
+    #countdown-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.92);
+      z-index: 100;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      backdrop-filter: blur(12px);
+      animation: fadeIn 0.2s ease;
+    }
+
+    #countdown-overlay.active {
+      display: flex;
+    }
+
+    .countdown-warning {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--red);
+    }
+
+    .countdown-number {
+      font-size: 100px;
+      font-weight: 900;
+      color: var(--red);
+      line-height: 1;
+      text-shadow: 0 0 40px var(--red);
+      animation: count-pulse 1s ease infinite;
+    }
+
+    @keyframes count-pulse {
+
+      0%,
+      100% {
+        transform: scale(1);
+      }
+
+      50% {
+        transform: scale(1.05);
+      }
+    }
+
+    .countdown-message {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .btn-cancel {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 50px;
+      padding: 14px 48px;
+      font-size: 16px;
+      font-weight: 700;
+      font-family: var(--font);
+      color: #fff;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .btn-cancel:hover {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    /* ─── SUCCESS OVERLAY ─────────────────────────── */
+    #success-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.92);
+      z-index: 100;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      backdrop-filter: blur(12px);
+    }
+
+    #success-overlay.active {
+      display: flex;
+    }
+
+    .success-icon {
+      font-size: 72px;
+      animation: pop-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    @keyframes pop-in {
+      from {
+        transform: scale(0);
+        opacity: 0;
+      }
+
+      to {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    .success-title {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--red);
+    }
+
+    .success-sub {
+      font-size: 14px;
+      color: var(--text-muted);
+      text-align: center;
+      max-width: 280px;
+      line-height: 1.5;
+    }
+
+    .success-details {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px 24px;
+      min-width: 260px;
+    }
+
+    .success-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      font-size: 13px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .success-row:last-child {
+      border-bottom: none;
+    }
+
+    .success-row .label {
+      color: var(--text-muted);
+    }
+
+    .success-row .value {
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .btn-dismiss {
+      background: linear-gradient(135deg, var(--red), var(--red-dark));
+      border: none;
+      border-radius: 50px;
+      padding: 14px 48px;
+      font-size: 15px;
+      font-weight: 700;
+      font-family: var(--font);
+      color: #fff;
+      cursor: pointer;
+      box-shadow: 0 4px 16px var(--red-glow);
+      margin-top: 8px;
+    }
+
+    /* Live tracking badge on success overlay */
+    .live-badge {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(255, 45, 85, 0.15);
+      border: 1px solid rgba(255, 45, 85, 0.4);
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--red);
+      letter-spacing: 1px;
+    }
+
+    .live-badge::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+      animation: pulse-dot 1s infinite;
+    }
+
+    /* ─── STATUS BAR ──────────────────────────────── */
+    .status-bar {
+      width: 100%;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      flex-shrink: 0;
+    }
+
+    /* Screen-shake animation for shake detection feedback */
+    @keyframes shake-screen {
+
+      0%,
+      100% {
+        transform: translateX(0);
+      }
+
+      20% {
+        transform: translateX(-6px);
+      }
+
+      40% {
+        transform: translateX(6px);
+      }
+
+      60% {
+        transform: translateX(-4px);
+      }
+
+      80% {
+        transform: translateX(4px);
+      }
+    }
+
+    .shaking {
+      animation: shake-screen 0.3s ease;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ═══════════════════════════════════════════════════════
+     SCREEN 1: REGISTRATION – User enters name & phone
+     ═══════════════════════════════════════════════════════ -->
+  <section id="screen-register" class="screen active">
+    <div class="register-card">
+      <div class="app-header" style="text-align:left;margin-bottom:20px">
+        <div class="logo">Silent<span class="logo-dot">●</span>Signal</div>
+      </div>
+      <h1>Register <span>Profile</span></h1>
+      <p>Enter your details once. In an emergency, we'll send your info and live location to responders instantly.</p>
+
+      <div class="field-group">
+        <label for="reg-name">Your Full Name</label>
+        <input id="reg-name" type="text" placeholder="e.g. Priya Sharma" autocomplete="name" />
+      </div>
+      <div class="field-group">
+        <label for="reg-phone">Phone Number</label>
+        <input id="reg-phone" type="tel" placeholder="e.g. +91 98765 43210" autocomplete="tel" />
+      </div>
+      <div class="field-group">
+        <label for="reg-email">Email (optional)</label>
+        <input id="reg-email" type="email" placeholder="e.g. priya@example.com" autocomplete="email" />
+      </div>
+      <button class="btn-primary" id="btn-register" onclick="registerUser()">
+        🛡️ Activate SilentSignal
+      </button>
+      <p style="text-align:center;font-size:12px;color:var(--text-muted);margin-top:16px">
+        Your data is stored securely and only used during emergencies.
+      </p>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════
+     SCREEN 2: MAIN SOS SCREEN
+     ═══════════════════════════════════════════════════════ -->
+  <section id="screen-main" class="screen">
+    <!-- User info at top -->
+    <div class="app-header">
+      <div class="logo">Silent<span class="logo-dot">●</span>Signal</div>
+    </div>
+
+    <div class="user-card">
+      <div class="user-avatar" id="user-avatar">👤</div>
+      <div class="user-info-text">
+        <div class="name" id="display-name">–</div>
+        <div class="phone" id="display-phone">–</div>
+      </div>
+      <div class="connection-dot" id="connection-dot"></div>
+    </div>
+
+    <!-- SOS Button area -->
+    <div class="sos-section">
+      <p class="shake-hint">
+        Shake phone <span>3× within 5 seconds</span><br />or press button below
+      </p>
+
+      <!-- The big SOS ring / button -->
+      <div class="sos-ring" onclick="triggerManualSOS()" id="sos-ring-el">
+        <button class="sos-btn" id="sos-btn" aria-label="SOS Emergency Button">
+          <span class="sos-text">SOS</span>
+          <span class="sos-sub">Press or Shake</span>
+        </button>
+      </div>
+
+      <!-- 3 dots showing shake count progress -->
+      <div class="shake-indicators">
+        <div class="shake-dot" id="dot-1"></div>
+        <div class="shake-dot" id="dot-2"></div>
+        <div class="shake-dot" id="dot-3"></div>
+      </div>
+    </div>
+
+    <!-- How to use guide -->
+    <div class="how-to-card">
+      <h3>How It Works</h3>
+      <div class="steps-grid">
+        <div class="step">
+          <div class="step-icon">📳</div>
+          <div class="step-text">Shake phone 3× fast</div>
+        </div>
+        <div class="step">
+          <div class="step-icon">⏱️</div>
+          <div class="step-text">3-second cancel window</div>
+        </div>
+        <div class="step">
+          <div class="step-icon">🚨</div>
+          <div class="step-text">Alert sent silently</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <div class="status-dot"></div>
+      <span id="status-text">Ready – Shake detection active</span>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════
+     COUNTDOWN OVERLAY – 3-second cancel window
+     ═══════════════════════════════════════════════════════ -->
+  <div id="countdown-overlay">
+    <div class="countdown-warning">⚠️ SOS Triggered</div>
+    <div class="countdown-number" id="countdown-num">3</div>
+    <div class="countdown-message">Sending alert in...</div>
+    <button class="btn-cancel" onclick="cancelSOS()">✕ Cancel SOS</button>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════
+     SUCCESS OVERLAY – Confirmation after SOS is sent
+     ═══════════════════════════════════════════════════════ -->
+  <div id="success-overlay">
+    <div class="success-icon">&#x1F6A8;</div>
+    <div class="success-title">Alert Sent!</div>
+    <div class="live-badge" id="live-badge">LIVE TRACKING</div>
+    <div class="success-sub">Your live location is being shared with emergency responders.</div>
+    <div class="success-details" id="success-details">
+      <!-- Filled by JS -->
+    </div>
+    <button class="btn-dismiss" onclick="dismissSuccess()">&#x2713; OK, I'm Safe – Stop Tracking</button>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════
+                      JAVASCRIPT
+     ═══════════════════════════════════════════════════════ -->
+  <script>
+    // ─── State ────────────────────────────────────────────────────────────────
+    let userProfile = null;   // { name, phone, email }
+    let shakeCount = 0;      // number of shakes detected in the window
+    let shakeTimer = null;   // timer to reset shake count after 5 seconds
+    let countdownTimer = null; // countdown timer (3-second cancel window)
+    let sosTriggered = false;
+    let socket = null;
+    let liveWatchId = null;  // ID returned by watchPosition (for clearWatch)
+    let currentAlertId = null;  // Alert ID currently being tracked live
+
+    // Accelerometer thresholds (tweak these if shake is too sensitive/insensitive)
+    const SHAKE_THRESHOLD = 15;   // m/s² change needed to count as a shake
+    const SHAKES_REQUIRED = 3;    // number of shakes to trigger SOS
+    const SHAKE_WINDOW_MS = 5000; // 5-second detection window
+    const COUNTDOWN_SECONDS = 3;    // cancel window duration
+    const COOLDOWN_BETWEEN_MS = 300;  // minimum ms between counted shakes
+
+    let lastShakeTime = 0;  // prevent rapid double-counting
+    let lastAccel = { x: 0, y: 0, z: 0 };
+
+    // ─── Utility ──────────────────────────────────────────────────────────────
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+    }
+
+    function setStatus(msg) {
+      const el = document.getElementById('status-text');
+      if (el) el.textContent = msg;
+    }
+
+    // ─── Registration ─────────────────────────────────────────────────────────
+    function registerUser() {
+      const name = document.getElementById('reg-name').value.trim();
+      const phone = document.getElementById('reg-phone').value.trim();
+      const email = document.getElementById('reg-email').value.trim();
+
+      if (!name || !phone) {
+        alert('⚠️ Please enter your name and phone number.');
+        return;
+      }
+
+      // Save profile in memory + localStorage (so it persists across refreshes)
+      userProfile = { name, phone, email };
+      localStorage.setItem('ss_profile', JSON.stringify(userProfile));
+
+      // Send to backend to store in DB (fire-and-forget)
+      fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(userProfile)
+      }).catch(console.error);
+
+      startMainScreen();
+    }
+
+    function startMainScreen() {
+      // Update UI with user info
+      document.getElementById('display-name').textContent = userProfile.name;
+      document.getElementById('display-phone').textContent = userProfile.phone;
+      document.getElementById('user-avatar').textContent =
+        userProfile.name.charAt(0).toUpperCase();
+
+      showScreen('screen-main');
+      connectWebSocket();
+      requestMotionPermission();  // iOS requires explicit permission for accelerometer
+    }
+
+    // ─── On page load: check if user is already registered ────────────────────
+    window.addEventListener('DOMContentLoaded', () => {
+      const saved = localStorage.getItem('ss_profile');
+      if (saved) {
+        userProfile = JSON.parse(saved);
+        startMainScreen();
+      }
+    });
+
+    // ─── WebSocket Connection ─────────────────────────────────────────────────
+    function connectWebSocket() {
+      socket = io();  // Connect to the same server
+      socket.on('connect', () => {
+        setStatus('✅ Connected – Shake detection active');
+        document.getElementById('connection-dot').style.background = '#34c759';
+      });
+      socket.on('disconnect', () => {
+        setStatus('⚠️ Disconnected from server – retrying...');
+        document.getElementById('connection-dot').style.background = '#ff9500';
+      });
+      socket.on('alert_sent_confirm', (data) => {
+        console.log('Server confirmed alert:', data);
+      });
+    }
+
+    // ─── Shake Detection ──────────────────────────────────────────────────────
+    /**
+     * requestMotionPermission():
+     * iOS 13+ requires the user to grant permission before the accelerometer works.
+     * On Android and desktop, this runs automatically without permissions.
+     */
+    function requestMotionPermission() {
+      if (typeof DeviceMotionEvent !== 'undefined' &&
+        typeof DeviceMotionEvent.requestPermission === 'function') {
+        // iOS 13+ path
+        DeviceMotionEvent.requestPermission()
+          .then(permission => {
+            if (permission === 'granted') {
+              window.addEventListener('devicemotion', handleMotion);
+              setStatus('📳 Shake detection active');
+            } else {
+              setStatus('⚠️ Motion permission denied – use button instead');
+            }
+          })
+          .catch(console.error);
+      } else {
+        // Android / desktop – no permission needed
+        window.addEventListener('devicemotion', handleMotion);
+        setStatus('📳 Shake detection active');
+      }
+    }
+
+    /**
+     * handleMotion():
+     * Called ~60 fps when the device moves.
+     * We calculate the magnitude of acceleration change from the last reading.
+     * If it exceeds the threshold, we count it as one shake.
+     */
+    function handleMotion(event) {
+      if (sosTriggered) return;  // Ignore motion after SOS is triggered
+
+      const accel = event.accelerationIncludingGravity;
+      if (!accel) return;
+
+      // Calculate how much the device accelerated since last frame
+      const deltaX = Math.abs(accel.x - lastAccel.x);
+      const deltaY = Math.abs(accel.y - lastAccel.y);
+      const deltaZ = Math.abs(accel.z - lastAccel.z);
+      const totalDelta = deltaX + deltaY + deltaZ;
+
+      // Save current reading for next frame comparison
+      lastAccel = { x: accel.x, y: accel.y, z: accel.z };
+
+      // Is this a meaningful shake?
+      const now = Date.now();
+      if (totalDelta > SHAKE_THRESHOLD && (now - lastShakeTime) > COOLDOWN_BETWEEN_MS) {
+        lastShakeTime = now;
+        recordShake();
+      }
+    }
+
+    /**
+     * recordShake():
+     * Counts a single shake event.
+     * If SHAKES_REQUIRED reached within SHAKE_WINDOW_MS, trigger the SOS sequence.
+     */
+    function recordShake() {
+      shakeCount++;
+      updateShakeDots(shakeCount);
+
+      // Visual feedback: briefly shake the screen
+      document.body.classList.add('shaking');
+      setTimeout(() => document.body.classList.remove('shaking'), 300);
+
+      setStatus(`📳 Shake ${shakeCount}/${SHAKES_REQUIRED} detected!`);
+
+      // Start/reset the 5-second detection window
+      clearTimeout(shakeTimer);
+      shakeTimer = setTimeout(() => {
+        // Time's up – not enough shakes, reset counter
+        if (shakeCount < SHAKES_REQUIRED) {
+          shakeCount = 0;
+          updateShakeDots(0);
+          setStatus('Ready – Shake detection active');
+        }
+      }, SHAKE_WINDOW_MS);
+
+      // Did we reach the required shake count?
+      if (shakeCount >= SHAKES_REQUIRED) {
+        clearTimeout(shakeTimer);
+        shakeCount = 0;
+        startCountdown();
+      }
+    }
+
+    /** Update the 3 dot indicators based on how many shakes were detected */
+    function updateShakeDots(count) {
+      for (let i = 1; i <= 3; i++) {
+        const dot = document.getElementById(`dot-${i}`);
+        dot.classList.toggle('active', i <= count);
+      }
+    }
+
+    // ─── Manual SOS Trigger (button press) ────────────────────────────────────
+    function triggerManualSOS() {
+      if (sosTriggered) return;
+      startCountdown();
+    }
+
+    // ─── Countdown (3-second cancel window) ───────────────────────────────────
+    /**
+     * startCountdown():
+     * Shows a large 3-second countdown.
+     * If the user does NOT cancel, the SOS is sent after 3 seconds.
+     */
+    function startCountdown() {
+      sosTriggered = true;
+      let remaining = COUNTDOWN_SECONDS;
+
+      document.getElementById('countdown-num').textContent = remaining;
+      document.getElementById('countdown-overlay').classList.add('active');
+
+      countdownTimer = setInterval(() => {
+        remaining--;
+        document.getElementById('countdown-num').textContent = remaining;
+        if (remaining <= 0) {
+          clearInterval(countdownTimer);
+          document.getElementById('countdown-overlay').classList.remove('active');
+          sendSOS();  // ← Time's up! Send the alert
+        }
+      }, 1000);
+    }
+
+    /** User pressed Cancel during countdown */
+    function cancelSOS() {
+      clearInterval(countdownTimer);
+      sosTriggered = false;
+      document.getElementById('countdown-overlay').classList.remove('active');
+      updateShakeDots(0);
+      setStatus('✅ SOS cancelled – System ready');
+    }
+
+    // ─── Send SOS ─────────────────────────────────────────────────────────────
+    /**
+     * sendSOS():
+     * 1. Get the user's GPS location
+     * 2. Send it (with user info) to the Flask backend via POST /api/sos
+     * 3. Show the success screen
+     */
+    async function sendSOS() {
+      setStatus('Getting your location...');
+
+      try {
+        // Get current GPS coordinates
+        const position = await getLocation();
+        const { latitude, longitude, accuracy } = position.coords;
+
+        const alertData = {
+          user_name: userProfile.name,
+          phone: userProfile.phone,
+          latitude,
+          longitude,
+          accuracy,
+          timestamp: new Date().toISOString()
+        };
+
+        setStatus('Sending SOS alert...');
+
+        // POST to Flask backend
+        const response = await fetch('/api/sos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(alertData)
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+          showSuccessScreen(alertData, result.alert_id);
+          startLiveTracking(result.alert_id);  // Begin streaming live GPS
+        } else {
+          throw new Error(result.message || 'Server error');
+        }
+
+      } catch (err) {
+        console.error('SOS Error:', err);
+        // Even if location fails, still try to send the alert without coords
+        if (userProfile) {
+          await sendSOSWithoutLocation();
+        } else {
+          sosTriggered = false;
+          setStatus('Failed to send SOS – check internet connection');
+        }
+      }
+    }
+
+    /** Fallback: send SOS with approximate coordinates if GPS fails */
+    async function sendSOSWithoutLocation() {
+      const alertData = {
+        user_name: userProfile.name,
+        phone: userProfile.phone,
+        latitude: 0,
+        longitude: 0,
+        accuracy: -1,
+        timestamp: new Date().toISOString()
+      };
+
+      const result = await fetch('/api/sos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(alertData)
+      }).then(r => r.json()).catch(() => ({ success: false, alert_id: '??' }));
+
+      // Even without GPS, show success and try live tracking (may still get GPS later)
+      showSuccessScreen(alertData, result.alert_id || '??');
+      if (result.alert_id) startLiveTracking(result.alert_id);
+    }
+
+    /** Wraps the Geolocation API in a Promise (easier to use with async/await) */
+    function getLocation() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+          reject(new Error('Geolocation not supported'));
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,   // Use GPS if available
+          timeout: 8000,              // Give up after 8 seconds
+          maximumAge: 0               // Don't use cached location
+        });
+      });
+    }
+
+    // ─── Success Screen ────────────────────────────────────────────────────────
+    function showSuccessScreen(alert, alertId) {
+      const time = new Date(alert.timestamp).toLocaleTimeString();
+      const lat = alert.latitude ? alert.latitude.toFixed(5) : 'N/A';
+      const lng = alert.longitude ? alert.longitude.toFixed(5) : 'N/A';
+
+      document.getElementById('success-details').innerHTML = `
+    <div class="success-row">
+      <span class="label">Alert ID</span>
+      <span class="value">#${alertId}</span>
+    </div>
+    <div class="success-row">
+      <span class="label">Name</span>
+      <span class="value">${alert.user_name}</span>
+    </div>
+    <div class="success-row">
+      <span class="label">Phone</span>
+      <span class="value">${alert.phone}</span>
+    </div>
+    <div class="success-row">
+      <span class="label">Location</span>
+      <span class="value">${lat}, ${lng}</span>
+    </div>
+    <div class="success-row">
+      <span class="label">Time</span>
+      <span class="value">${time}</span>
+    </div>
+  `;
+
+      document.getElementById('success-overlay').classList.add('active');
+      setStatus(`🚨 Alert #${alertId} sent at ${time}`);
+    }
+
+    function dismissSuccess() {
+      stopLiveTracking();          // Stop sending GPS updates
+      sosTriggered = false;
+      document.getElementById('success-overlay').classList.remove('active');
+      updateShakeDots(0);
+      setStatus('System ready – Shake detection active');
+    }
+
+    // ─── Live Location Tracking ────────────────────────────────────────────────
+    /**
+     * startLiveTracking(alertId):
+     * Uses navigator.geolocation.watchPosition() to continuously get GPS updates.
+     * Every time the phone's GPS changes, we emit a 'location_update' WebSocket event
+     * to the server, which then broadcasts it to all admin dashboards.
+     * The admin map marker then smoothly moves to the new position.
+     */
+    function startLiveTracking(alertId) {
+      if (!navigator.geolocation) return;
+      if (liveWatchId !== null) stopLiveTracking();  // Clear any previous watch
+
+      currentAlertId = alertId;
+
+      liveWatchId = navigator.geolocation.watchPosition(
+        (position) => {
+          const { latitude, longitude, accuracy } = position.coords;
+          // Only emit if coordinates are valid (not 0,0)
+          if (latitude === 0 && longitude === 0) return;
+
+          // Send live location to server via WebSocket
+          if (socket && socket.connected) {
+            socket.emit('location_update', {
+              alert_id: currentAlertId,
+              latitude,
+              longitude,
+              accuracy,
+              timestamp: new Date().toISOString()
+            });
+            // Update the displayed location on the success screen
+            const locEl = document.getElementById('live-location-value');
+            if (locEl) locEl.textContent = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+          }
+        },
+        (err) => console.warn('Live tracking GPS error:', err.message),
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 5000   // Accept a cached position up to 5s old (battery saving)
+        }
+      );
+
+      console.log('Live tracking started for alert #' + alertId + ' (watchId=' + liveWatchId + ')');
+    }
+
+    /**
+     * stopLiveTracking():
+     * Clears the watchPosition watcher so GPS updates stop being sent.
+     * Called when the user clicks "OK, I'm Safe".
+     */
+    function stopLiveTracking() {
+      if (liveWatchId !== null) {
+        navigator.geolocation.clearWatch(liveWatchId);
+        liveWatchId = null;
+        currentAlertId = null;
+        console.log('Live tracking stopped.');
+      }
+    }
+  </script>
+</body>
+
+</html>
